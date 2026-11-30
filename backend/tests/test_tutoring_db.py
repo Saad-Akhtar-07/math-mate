@@ -73,11 +73,30 @@ def test_mark_tutor_resubmit_and_remember(client):
 
     first = assess(http, headers, 1)
     assert first.status_code == 202 and first.json()['status'] == 'pending' and first.json()['attempt_number'] == 1
+    assert first.headers['location'] == f"/api/v1/me/assessments/{first.json()['id']}"
     marked = assessments(http, headers)[0]
     assert (marked['status'], marked['outcome'], marked['marks_awarded'], marked['marks_maximum']) == ('completed', 'marked', 0, 3)
     assert marked['what_i_read'] == WRONG and '62' not in marked['feedback']
     assert marked['review'] == {'points': [], 'mistakes': [{'step': 'p = 302', 'type': 'method', 'marks_lost': []}]}
+    assert connection.execute('''select finalization_status from math_mate.assessments where id = %s''',
+                              (first.json()['id'],)).fetchone()[0] == 'completed'
+    assert http.get(first.headers['location'], headers=headers).json() == marked
+    assert http.get(first.headers['location'], headers=user(http)).status_code == 404
     assert assess(http, headers, 1).json()['id'] == first.json()['id']
+
+    # Redelivery after a saved result can only finalize memory; it cannot add
+    # evidence twice or make another model call.
+    evidence_count = connection.execute('''select count(*) from math_mate.learning_events
+        where source_kind = 'assessment' and source_id = %s''', (first.json()['id'],)).fetchone()[0]
+    marker_calls = calls(connection, 'marker')
+    connection.execute("update math_mate.assessments set finalization_status = 'pending' where id = %s",
+                       (first.json()['id'],))
+    assessment_service.finalize_assessment(first.json()['id'])
+    assert connection.execute('''select finalization_status from math_mate.assessments where id = %s''',
+                              (first.json()['id'],)).fetchone()[0] == 'completed'
+    assert connection.execute('''select count(*) from math_mate.learning_events
+        where source_kind = 'assessment' and source_id = %s''', (first.json()['id'],)).fetchone()[0] == evidence_count
+    assert calls(connection, 'marker') == marker_calls
 
     hint = turn(http, headers, 'Please give me one small hint.', 'hint')
     assert hint.status_code == 200 and hint.headers['cache-control'] == 'no-store'
