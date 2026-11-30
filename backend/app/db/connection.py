@@ -49,10 +49,13 @@ def _reset(connection):
     _last_returned[connection] = time.monotonic()
 
 
-def start_pool():
+def start_pool(max_size=None, min_size=1):
     global _pool
-    _pool = ConnectionPool(kwargs=connection_settings(), min_size=1,
-                           max_size=int(os.getenv('MATH_MATE_DB_POOL_SIZE', '5')),
+    if _pool:
+        return
+    size = int(max_size if max_size is not None else os.getenv('MATH_MATE_DB_POOL_SIZE', '5'))
+    _pool = ConnectionPool(kwargs=connection_settings(), min_size=min(int(min_size), size),
+                           max_size=size,
                            max_waiting=30, timeout=10, open=False, check=_check, reset=_reset)
     _pool.open(wait=True)
 

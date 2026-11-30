@@ -56,6 +56,8 @@ The assessment workflow establishes context without asking an LLM:
 
 Ordinary chat does not update BKT. Only a completed, validated Marker result creates an attempt event. Full marks maps to `correct`; partial or zero marks map to `incorrect`.
 
+The authoritative mark is committed before these projections so the learner can see it promptly. The same worker then writes the attempt event, contextual BKT, evaluation baselines and tutor state in one idempotent finalization transaction. A tutor request waits for that finalization barrier before reading mastery, so this faster display path does not change the model inputs or tutoring decision.
+
 ## Update equations
 
 Let `L` be mastery before the interaction.

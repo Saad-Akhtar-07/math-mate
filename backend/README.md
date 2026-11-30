@@ -19,6 +19,8 @@ backend/
     schemas/                 Validated request models
     services/                Questions, drafts, submissions, uploads, Storage, marking jobs,
                              tutor turns and learner memory (transactions and ownership)
+    tasks/                   Small Celery entry points for queued marking jobs
+    celery_app.py            Queue and worker safety settings
     tutoring/                Pure marking and tutoring logic: part context, mark-scheme rules,
                              Marker, Observer, policy, Composer, leak guard, learner model,
                              catalogue/ (all 150 outcomes, skill aliases, and misconceptions for Topics 1-9)
@@ -51,6 +53,32 @@ Live gates G1–G3 in `tests/live/` each make one bounded request. They skip unl
 ```
 
 Render uses `backend/` as its working directory and starts `uvicorn app.main:app --host 0.0.0.0 --port $PORT`. Existing environment settings and API URLs continue to apply.
+
+## Local production-shaped stack
+
+Docker Compose runs one built backend image in two roles: `api` receives HTTP requests and `worker` marks queued assessments. Redis is only the task broker. Supabase PostgreSQL remains the sole database and the authoritative source for job status and results; no student data is copied into another database. Tutor chat remains on the API because its reply streams over the open HTTP connection.
+
+After validation, the worker commits the authoritative mark in a short transaction so targeted status polling can show it promptly. The same task then finalizes learning events, BKT projections and tutor state in an idempotent transaction before acknowledging the queue message. Finalization retries never call the model again, and tutor requests wait at the finalization barrier rather than reading stale memory.
+
+Before the first start, fill the root `.env` and apply checked-in migrations from the host:
+
+```powershell
+.\.venv\Scripts\python.exe -m backend.scripts.migrate
+.\.venv\Scripts\python.exe -m backend.scripts.migrate --apply
+docker compose up --build -d
+docker compose ps
+docker compose logs -f api worker
+```
+
+The browser still calls `http://127.0.0.1:8000`; Docker publishes the same port, so the frontend API URL does not change. For free local testing, set `MATH_MATE_AI_PROVIDER=fake` before starting the stack. A configured paid key is never sufficient reason to run a live AI check.
+
+The default local connection budget is small and explicit: the API pool uses 3 connections and two worker processes use at most 1 each. Keep `API replicas × API pool + worker concurrency × worker pool` within the Supabase plan's pooler allowance. Stop the stack without deleting the Redis volume with:
+
+```powershell
+docker compose down
+```
+
+The same image can later run as separate API and worker services on AWS. Redis can move to a managed broker without changing the HTTP API or Supabase schema; the message contains only an assessment UUID, and duplicate delivery is safe because a worker atomically claims only a pending row.
 
 ## Administrative tools
 

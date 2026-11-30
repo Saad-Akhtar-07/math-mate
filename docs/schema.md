@@ -20,6 +20,16 @@ The migration `20261118000000_supabase_auth_users.sql` intentionally removes all
 
 Submitting freezes the text, visual JSON, question projection, attachment roles and visual source in `response_submissions` and `submission_attachments`. The Marker receives that immutable attempt. `unreadable`, `off_topic` and `needs_review` results have no marks and create no learning evidence.
 
+## Assessment jobs
+
+`assessments` is both the durable marking-job record and the result source of truth. The API commits a `pending` row before it publishes only that row's UUID to the task broker. A worker atomically changes `pending` to `processing`, so duplicate delivery cannot make a second AI request. It releases the database connection during the model call, then commits the validated mark, feedback and the tutoring-context snapshot in a short transaction. The browser polls one owner-scoped assessment row and displays the mark only after that authoritative transaction commits; it never presents a result that might fail to save.
+
+For a marked result, `finalization_status` then moves through `pending` to `completed` in a second transaction that writes learner evidence, BKT projections and tutor-session state. That transaction is idempotent and locks the assessment, while existing unique evidence keys prevent double counting. Celery acknowledges the job only after finalization. A finalization retry sees the already-completed assessment and cannot make another model call. If a learner messages the tutor during the short gap, the tutor first completes or waits for finalization so it never reads stale BKT memory. Unreadable and needs-review results produce no learning evidence and are final immediately.
+
+Redis/Celery is transport, not a second database and not a result store. A broker publication failure records `queue_unavailable`, makes the unchanged attempt retryable and does not silently run a paid call inside the API process. Interrupted jobs become visibly retryable after three minutes. The compatibility `wait=true` path may mark inline for controlled debugging, while the Docker architecture uses queued execution.
+
+Migration `20261130000000_assessment_queue_error.sql` adds the safe queue-failure state. Migration `20261130010000_assessment_finalization.sql` adds the durable projection state and recovery index. No table or student data is duplicated.
+
 ## Learner memory and model evaluation
 
 `learning_events` is the append-only evidence record. `bkt-context-time-v1` is the active learner model read by the tutoring policy. A new user has no `bkt_states` rows; the first reliable Marker attempt begins that outcome at the versioned `P(L0) = 0.5` prior, and each later marked attempt updates the user's own state online. Ordinary tutor chat never changes skill mastery.

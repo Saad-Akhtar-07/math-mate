@@ -184,32 +184,39 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
   <h2>What happens on "Check my work"</h2>
   <figure>
     <div class="scroll">
-    <svg class="dg" viewBox="0 0 880 300" role="img" aria-label="Check my work freezes typed and visual work, the AI Marker reads one primary answer image plus compact drawing evidence against the mark scheme, the mark checker enforces the criteria and counts the marks, then reliable results go to the student, tutor and student memory.">
+    <svg class="dg" viewBox="0 0 880 300" role="img" aria-label="Check my work freezes typed and visual work into a durable job, a queue gives that job to a separate Marker worker, the mark checker commits the authoritative mark for the student first, then the same worker safely finalizes tutor state and student memory.">
       <defs>
         <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" class="ah"/></marker>
       </defs>
-      <rect class="box ghost" x="20" y="30" width="180" height="70" rx="8"/>
-      <text class="t" x="110" y="60" text-anchor="middle">Check my work</text>
-      <text x="110" y="80" text-anchor="middle">student presses the button</text>
-      <rect class="box" x="240" y="30" width="180" height="70" rx="8"/>
-      <text class="t" x="330" y="60" text-anchor="middle">Freeze the work</text>
-      <text x="330" y="80" text-anchor="middle">text + drawing + primary image</text>
-      <rect class="box ai" x="460" y="30" width="180" height="70" rx="8"/>
-      <text class="t" x="550" y="56" text-anchor="middle">Marker</text>
-      <text x="550" y="74" text-anchor="middle">reads one visual answer image</text>
-      <text x="550" y="90" text-anchor="middle">+ compact coordinates + scheme</text>
-      <rect class="box" x="680" y="30" width="180" height="70" rx="8"/>
-      <text class="t" x="770" y="56" text-anchor="middle">Mark checker</text>
-      <text x="770" y="74" text-anchor="middle">counts the marks</text>
-      <text x="770" y="90" text-anchor="middle">fixed rules, no AI</text>
-      <path class="ln" d="M200 65H238" marker-end="url(#a2)"/>
-      <path class="ln" d="M420 65H458" marker-end="url(#a2)"/>
-      <path class="ln" d="M640 65H678" marker-end="url(#a2)"/>
+      <rect class="box ghost" x="20" y="30" width="150" height="70" rx="8"/>
+      <text class="t" x="95" y="60" text-anchor="middle">Check my work</text>
+      <text x="95" y="80" text-anchor="middle">student presses the button</text>
+      <rect class="box" x="195" y="30" width="155" height="70" rx="8"/>
+      <text class="t" x="272" y="56" text-anchor="middle">Freeze the work</text>
+      <text x="272" y="74" text-anchor="middle">save a durable job</text>
+      <text x="272" y="90" text-anchor="middle">return immediately</text>
+      <rect class="box" x="375" y="30" width="125" height="70" rx="8"/>
+      <text class="t" x="438" y="56" text-anchor="middle">Job queue</text>
+      <text x="438" y="76" text-anchor="middle">holds job IDs</text>
+      <rect class="box ai" x="525" y="30" width="155" height="70" rx="8"/>
+      <text class="t" x="602" y="56" text-anchor="middle">Marker worker</text>
+      <text x="602" y="74" text-anchor="middle">reads answer + scheme</text>
+      <text x="602" y="90" text-anchor="middle">separate from the website</text>
+      <rect class="box" x="705" y="30" width="155" height="70" rx="8"/>
+      <text class="t" x="782" y="56" text-anchor="middle">Mark checker</text>
+      <text x="782" y="74" text-anchor="middle">counts the marks</text>
+      <text x="782" y="90" text-anchor="middle">fixed rules, no AI</text>
+      <path class="ln" d="M170 65H193" marker-end="url(#a2)"/>
+      <path class="ln" d="M350 65H373" marker-end="url(#a2)"/>
+      <path class="ln" d="M500 65H523" marker-end="url(#a2)"/>
+      <path class="ln" d="M680 65H703" marker-end="url(#a2)"/>
 
-      <path class="ln" d="M770 100V150H160"/>
+      <path class="ln" d="M782 100V150H160"/>
       <path class="ln" d="M160 150V198" marker-end="url(#a2)"/>
       <path class="ln" d="M440 150V198" marker-end="url(#a2)"/>
       <path class="ln" d="M720 150V198" marker-end="url(#a2)"/>
+      <text class="lab" x="160" y="174" text-anchor="middle">first: saved mark</text>
+      <text class="lab" x="580" y="174" text-anchor="middle">then: safe finalization</text>
 
       <rect class="box" x="40" y="200" width="240" height="90" rx="8"/>
       <text class="t" x="160" y="226" text-anchor="middle">Student sees</text>
@@ -226,7 +233,7 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
       <text x="720" y="271" text-anchor="middle">in this question</text>
     </svg>
     </div>
-    <figcaption>The AI only decides each mark point, misconceptions and feedback; plain rules enforce dependencies and add the total. A visual attempt has one authoritative answer: an uploaded photo in photo mode, otherwise a fresh rendering of the canvas. Supporting work is never a second final answer. Unreadable, unrelated or ambiguous visuals receive no marks and never change student memory. Visual marking uses exactly one Marker call; text-only marking keeps its single format-repair allowance. Only Check my work earns marks; the tutor never gives marks.</figcaption>
+    <figcaption>The website saves the attempt and returns a job receipt immediately. A separate worker marks it while the page checks only that job, quickly while marking is active. The authoritative mark is committed and shown first; the same worker then finalizes tutor state and student memory without another AI call. Duplicate delivery and finalization retries cannot mark or count evidence twice. If the learner messages immediately, the tutor waits for this finalization before reading mastery. The AI only decides each mark point, misconceptions and feedback; plain rules enforce dependencies and add the total.</figcaption>
   </figure>
 </section>
 
@@ -415,6 +422,8 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
   <span class="eyebrow">What changed</span>
   <h2>Backend updates</h2>
   <ol class="changes">
+    <li><time datetime="2026-11-30">30 Nov 2026</time><div><h3>Marking moved to a durable worker queue</h3>
+      <p>Check my work now saves a job and responds immediately. A separate Marker worker claims it safely, while the student's page checks only that job and polls faster once marking begins. The authoritative mark is committed and shown before slower learner-memory projections; the same worker finalizes BKT and tutor state idempotently, and an immediate tutor message waits for that barrier. Duplicate delivery or finalization retries cannot repeat the AI call or evidence.</p></div></li>
     <li><time datetime="2026-11-27">27 Nov 2026</time><div><h3>Context-time BKT became the active learner model</h3>
       <p>New students now begin each skill from the versioned BKT prior and build a personal state only through validated Marker attempts. The tutor reads time-adjusted BKT mastery and diagnostic confidence instead of weighted mastery. The ordered Socratic policy remains between Listener and Composer because mastery estimation cannot safely choose or write a teaching move by itself. Weighted mastery and standard BKT remain evaluation-only baselines, and the earlier fair-start experiment is preserved.</p></div></li>
     <li><time datetime="2026-11-27">27 Nov 2026</time><div><h3>BKT now understands tutoring context and long gaps</h3>

@@ -1,0 +1,57 @@
+name: math-mate
+
+x-backend: &backend
+  build:
+    context: .
+    dockerfile: backend/Dockerfile
+  image: math-mate-backend:local
+  env_file:
+    - .env
+  restart: unless-stopped
+
+services:
+  broker:
+    image: redis:7.2.17-alpine
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--maxmemory-policy", "noeviction"]
+    restart: unless-stopped
+    volumes:
+      - math_mate_redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    <<: *backend
+    command: ["python", "-m", "uvicorn", "backend.app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      CELERY_BROKER_URL: redis://broker:6379/0
+      MATH_MATE_ASSESSMENT_EXECUTION: celery
+      MATH_MATE_DB_POOL_SIZE: ${MATH_MATE_DB_POOL_SIZE:-3}
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      broker:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  worker:
+    <<: *backend
+    command: ["python", "-m", "celery", "-A", "backend.app.celery_app:celery_app", "worker", "--loglevel=INFO", "--queues=assessments", "--concurrency=2", "--prefetch-multiplier=1", "--hostname=assessment@%h"]
+    environment:
+      CELERY_BROKER_URL: redis://broker:6379/0
+      MATH_MATE_ASSESSMENT_EXECUTION: celery
+      MATH_MATE_WORKER_DB_POOL_SIZE: ${MATH_MATE_WORKER_DB_POOL_SIZE:-1}
+    depends_on:
+      broker:
+        condition: service_healthy
+    stop_grace_period: 3m
+
+volumes:
+  math_mate_redis:

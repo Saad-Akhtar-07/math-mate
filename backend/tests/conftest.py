@@ -101,6 +101,17 @@ def client(monkeypatch):
                 and column_name = 'visual_source'""").fetchone()
         if visual_source_column is None:
             connection.execute((PROJECT_ROOT / 'supabase/migrations' / '20261122010000_primary_visual_source.sql').read_text(encoding='utf-8'))
+        error_constraint = connection.execute("""select pg_get_constraintdef(oid)
+            from pg_constraint where connamespace = 'math_mate'::regnamespace
+                and conrelid = 'math_mate.assessments'::regclass
+                and conname = 'assessments_error_code_check'""").fetchone()
+        if not error_constraint or 'queue_unavailable' not in error_constraint[0]:
+            connection.execute((PROJECT_ROOT / 'supabase/migrations' / '20261130000000_assessment_queue_error.sql').read_text(encoding='utf-8'))
+        finalization_column = connection.execute("""select 1 from information_schema.columns
+            where table_schema = 'math_mate' and table_name = 'assessments'
+                and column_name = 'finalization_status'""").fetchone()
+        if finalization_column is None:
+            connection.execute((PROJECT_ROOT / 'supabase/migrations' / '20261130010000_assessment_finalization.sql').read_text(encoding='utf-8'))
 
         @contextmanager
         def request_connection(autocommit=False):

@@ -1,14 +1,18 @@
-"""AI marking jobs: submit, mark, store the validated result.
+"""AI marking jobs: submit, mark, store, then finalize learner memory.
 
 One assessment exists per submission and pipeline version, so repeated clicks
 return the same job. The job claims its row, releases the connection for the
-model call, then commits the result, evidence and tutoring state together.
-With `wait` the request marks inline and returns the finished result, so the
-page does not have to poll; otherwise marking runs after the response is sent.
+model call, commits the authoritative result, then finalizes learner memory in
+a separate idempotent transaction.
+The API commits a pending row before publishing its UUID to the worker. The
+browser polls that one row; a completed result is returned only after its
+database transaction commits.
 """
 
 import logging
+import time
 
+from billiard.exceptions import SoftTimeLimitExceeded
 from fastapi import HTTPException
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
@@ -18,7 +22,9 @@ from ..ai.types import AIError, user_message
 from ..core.config import ai_enabled, ai_settings
 from ..db.connection import connect
 from ..tutoring import marker
+from ..tutoring.mark_rules import MarkResult
 from ..tutoring.part_context import build_part_context
+from ..tutoring.schemas import MarkerOutput
 from ..tutoring.visual_evidence import build as build_visual_evidence
 from . import learning, responses, tutoring
 from .storage import Storage, StorageError
@@ -46,7 +52,9 @@ def serialize(row, part_id, attempt_number):
         # Attempts marked before the review existed have none; the page shows only what was read.
         'review': result.get('review') if outcome == 'marked' else None,
         'error_message': user_message(row['error_code']) if status == 'failed' else None,
-        'can_retry': status == 'failed' and row['run_count'] < 2 and not row.get('visual_submission', False),
+        'can_retry': status == 'failed' and row['run_count'] < 2 and (
+            row.get('error_code') == 'queue_unavailable' or not row.get('visual_submission', False)
+        ),
         'created_at': row['created_at'],
     }
 
@@ -63,7 +71,9 @@ def _existing(cursor, submission):
     cursor.execute('''select * from math_mate.assessments where submission_id = %s and pipeline_version = %s
         for update''', (submission['id'], pipeline_version()))
     row = cursor.fetchone()
-    if row['status'] == 'failed' and row['run_count'] < 2 and not submission.get('visual_answer'):
+    if row['status'] == 'failed' and row['run_count'] < 2 and (
+        row.get('error_code') == 'queue_unavailable' or not submission.get('visual_answer')
+    ):
         cursor.execute('''update math_mate.assessments set status = 'pending', error_code = null, updated_at = now()
             where id = %s returning *''', (row['id'],))
         row = cursor.fetchone()
@@ -112,20 +122,47 @@ def request_assessment(part_id, body, owner, schedule, wait=False):
         if wait:
             # Runs after the commit above. If the browser gives up, the job still finishes and polling shows it.
             row = run_assessment(row['id']) or row
-        else:
-            schedule(run_assessment, row['id'])
+        elif schedule:
+            try:
+                schedule(run_assessment, row['id'])
+            except Exception:
+                fail_pending_assessment(row['id'], 'queue_unavailable')
+                raise
     return serialize({**row, 'visual_submission': context.visual_response}, part_id, attempt)
 
 
-def _fail(assessment_id, code):
+def fail_pending_assessment(assessment_id, code):
+    with connect(autocommit=True) as connection:
+        connection.execute('''update math_mate.assessments set status = 'failed', error_code = %s, updated_at = now()
+            where id = %s and status = 'pending' ''', (code, assessment_id))
+
+
+def fail_assessment(assessment_id, code):
     with connect(autocommit=True) as connection, connection.cursor(row_factory=dict_row) as cursor:
         cursor.execute('''update math_mate.assessments set status = 'failed', error_code = %s, updated_at = now()
             where id = %s and status = 'processing' returning *''', (code, assessment_id))
         return cursor.fetchone()
 
 
+def assessment_state(assessment_id):
+    with connect(autocommit=True) as connection, connection.cursor(row_factory=dict_row) as cursor:
+        cursor.execute('select * from math_mate.assessments where id = %s', (assessment_id,))
+        return cursor.fetchone()
+
+
+def fail_finalization(assessment_id, code='internal'):
+    """Keep an already-saved mark visible while recording retryable projection failure."""
+    with connect(autocommit=True) as connection, connection.cursor(row_factory=dict_row) as cursor:
+        cursor.execute('''update math_mate.assessments set finalization_status = 'failed',
+                finalization_error = %s, finalization_run_count = least(finalization_run_count + 1, 10)
+            where id = %s and status = 'completed' and finalization_status <> 'completed'
+            returning *''', (code, assessment_id))
+        return cursor.fetchone()
+
+
 def run_assessment(assessment_id):
-    """Mark one pending assessment. Returns its final row, or None if another worker claimed it."""
+    """Mark once, expose the durable result, then idempotently finalize memory."""
+    job_started = time.monotonic()
     with connect(autocommit=True) as connection, connection.cursor(row_factory=dict_row) as cursor:
         # Claim the job and load the work and its pages in one statement.
         cursor.execute('''with claimed as (update math_mate.assessments set status = 'processing',
@@ -143,8 +180,12 @@ def run_assessment(assessment_id):
             join math_mate.question_parts p on p.id = r.question_part_id
             join math_mate.questions q on q.id = p.question_id''', (assessment_id,))
         work = cursor.fetchone()
+    claim_finished = time.monotonic()
     if not work:
-        return None
+        state = assessment_state(assessment_id)
+        if state and state['status'] == 'completed' and state['finalization_status'] in ('pending', 'failed'):
+            return _finalize_safely(assessment_id)
+        return state
     try:
         context = build_part_context(work['question_data'], work['question_part_id'])
         storage = Storage() if work['pages'] else None
@@ -158,41 +199,147 @@ def run_assessment(assessment_id):
         mark_result = marker.mark(context, work['typed_work'], images, work['user_id'], assessment_id,
                                   visual_evidence=evidence)
     except AIError as error:
-        return _fail(assessment_id, error.code)
+        return fail_assessment(assessment_id, error.code)
     except StorageError:
-        return _fail(assessment_id, 'storage')
+        return fail_assessment(assessment_id, 'storage')
+    except SoftTimeLimitExceeded:
+        # The task boundary records the precise timeout state. Do not flatten
+        # Celery's process signal into a generic internal error here.
+        raise
     except Exception:
         logger.exception('Assessment job failed')
-        return _fail(assessment_id, 'internal')
-    with connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
-        return complete(cursor, work, context, mark_result)
+        return fail_assessment(assessment_id, 'internal')
+    marking_finished = time.monotonic()
+    stored = store_result(work, context, mark_result)
+    result_committed = time.monotonic()
+    logger.info('Assessment result committed claim_ms=%d marking_ms=%d commit_ms=%d visible_ms=%d',
+                int((claim_finished - job_started) * 1000),
+                int((marking_finished - claim_finished) * 1000),
+                int((result_committed - marking_finished) * 1000),
+                int((result_committed - job_started) * 1000),
+                extra={'assessment_id': str(assessment_id)})
+    if stored and mark_result.marked:
+        finalized = _finalize_safely(assessment_id)
+        logger.info('Assessment memory finalized finalization_ms=%d total_ms=%d',
+                    int((time.monotonic() - result_committed) * 1000),
+                    int((time.monotonic() - job_started) * 1000),
+                    extra={'assessment_id': str(assessment_id)})
+        return finalized
+    return stored
 
 
-def complete(cursor, work, context, mark_result):
-    """Store the result, evidence and tutoring state. `work` is the claimed assessment row with its work."""
+def store_result(work, context, mark_result):
+    """Commit the authoritative student-visible result before slower projections."""
     user_id, part_id = work['user_id'], work['question_part_id']
-    cursor.execute('''select * from math_mate.tutor_sessions
-        where user_id = %s and question_part_id = %s and state = 'active' for update''', (user_id, part_id))
-    session = cursor.fetchone()
     result = {**mark_result.output.model_dump(), 'awarded_point_ids': list(mark_result.awarded_point_ids),
               'points': [{'id': point.id, 'code': point.code, 'value': point.value} for point in context.marking_points]}
     if mark_result.marked:
         result['review'] = marker.student_review(context, mark_result)
-    # A job swept as interrupted may still finish; its valid result replaces the interruption.
-    cursor.execute('''update math_mate.assessments set status = %s, marks_awarded = %s, result = %s, feedback = %s,
-            error_code = null, prompt_version = %s, model = %s, completed_at = now(), updated_at = now()
-        where id = %s and (status = 'processing' or error_code = 'interrupted') returning *''',
-        ('completed' if mark_result.marked else
-         ('needs_review' if mark_result.output.status == 'needs_review' else 'unreadable'),
-         mark_result.marks_awarded, Jsonb(result),
-         marker.student_feedback(context, mark_result), prompt('marker').version, model_name(), work['id']))
-    updated = cursor.fetchone()
-    if not updated or not mark_result.marked:
-        return updated
-    learning.record_assessment(cursor, user_id, part_id, work['id'], context, mark_result,
-                               work['independent'], bool(session and session['solution_shown']))
-    tutoring.after_assessment(cursor, user_id, part_id, work['id'], session, mark_result)
-    return updated
+    with connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
+        # One round trip both snapshots the active tutoring state and stores the
+        # result. The private snapshot lets a retry finalize exactly the same
+        # evidence without repeating the model call.
+        cursor.execute('''with active_session as materialized (
+                select id, solution_shown from math_mate.tutor_sessions
+                where user_id = %(user)s and question_part_id = %(part)s and state = 'active'
+                for update),
+            updated as (
+                update math_mate.assessments set status = %(status)s, marks_awarded = %(marks)s,
+                    result = %(result)s || jsonb_build_object('_finalization', jsonb_build_object(
+                        'session_id', (select id::text from active_session),
+                        'solution_shown', coalesce((select solution_shown from active_session), false))),
+                    feedback = %(feedback)s, error_code = null, prompt_version = %(prompt)s, model = %(model)s,
+                    finalization_status = %(finalization)s, finalization_error = null,
+                    finalized_at = case when %(marked)s then null else now() end,
+                    completed_at = now(), updated_at = now()
+                where id = %(id)s and (status = 'processing' or error_code = 'interrupted')
+                returning *)
+            select * from updated''', {
+                'user': user_id, 'part': part_id,
+                'status': ('completed' if mark_result.marked else
+                           ('needs_review' if mark_result.output.status == 'needs_review' else 'unreadable')),
+                'marks': mark_result.marks_awarded, 'result': Jsonb(result),
+                'feedback': marker.student_feedback(context, mark_result),
+                'prompt': prompt('marker').version, 'model': model_name(), 'id': work['id'],
+                'finalization': 'pending' if mark_result.marked else 'completed',
+                'marked': mark_result.marked,
+            })
+        return cursor.fetchone()
+
+
+def finalize_assessment(assessment_id):
+    """Atomically project one saved mark into tutor and learner memory exactly once."""
+    with connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
+        cursor.execute('''select a.*, r.user_id, r.question_part_id, q.question_data
+            from math_mate.assessments a
+            join math_mate.response_submissions s on s.id = a.submission_id
+            join math_mate.student_responses r on r.id = s.response_id
+            join math_mate.question_parts p on p.id = r.question_part_id
+            join math_mate.questions q on q.id = p.question_id
+            where a.id = %s and a.status = 'completed'
+                and a.finalization_status in ('pending', 'failed')
+            for update of a''', (assessment_id,))
+        work = cursor.fetchone()
+        if not work:
+            cursor.execute('select * from math_mate.assessments where id = %s', (assessment_id,))
+            return cursor.fetchone()
+        cursor.execute('''update math_mate.assessments set finalization_status = 'processing',
+            finalization_error = null where id = %s''', (assessment_id,))
+        context = build_part_context(work['question_data'], work['question_part_id'])
+        saved = work['result'] or {}
+        output = MarkerOutput.model_validate(saved)
+        mark_result = MarkResult(output, work['marks_awarded'], work['marks_maximum'],
+                                 tuple(saved.get('awarded_point_ids') or ()))
+        snapshot = saved.get('_finalization') or {}
+        session = None
+        if snapshot.get('session_id'):
+            cursor.execute('select * from math_mate.tutor_sessions where id = %s for update',
+                           (snapshot['session_id'],))
+            session = cursor.fetchone()
+            if not session:
+                session = {'id': snapshot['session_id'],
+                           'solution_shown': bool(snapshot.get('solution_shown'))}
+            else:
+                session = {**session, 'solution_shown': bool(snapshot.get('solution_shown'))}
+        learning.record_assessment(cursor, work['user_id'], work['question_part_id'], assessment_id,
+                                   context, mark_result, work['independent'],
+                                   bool(snapshot.get('solution_shown')))
+        tutoring.after_assessment(cursor, work['user_id'], work['question_part_id'], assessment_id,
+                                  session, mark_result)
+        cursor.execute('''update math_mate.assessments set finalization_status = 'completed',
+                finalization_error = null, finalization_run_count = least(finalization_run_count + 1, 10),
+                finalized_at = now()
+            where id = %s returning *''', (assessment_id,))
+        return cursor.fetchone()
+
+
+def _finalize_safely(assessment_id):
+    try:
+        return finalize_assessment(assessment_id)
+    except SoftTimeLimitExceeded:
+        raise
+    except Exception:
+        logger.exception('Assessment memory finalization failed')
+        return fail_finalization(assessment_id) or assessment_state(assessment_id)
+
+
+def ensure_part_finalized(owner, part_id):
+    """Tutor consistency barrier: never read stale memory for a newly shown mark."""
+    with connect(autocommit=True) as connection:
+        rows = connection.execute('''select a.id from math_mate.assessments a
+            join math_mate.response_submissions s on s.id = a.submission_id
+            join math_mate.student_responses r on r.id = s.response_id
+            where r.user_id = %s and r.question_part_id = %s and a.status = 'completed'
+                and a.finalization_status in ('pending', 'failed')
+            order by a.completed_at, a.id''', (owner, part_id)).fetchall()
+    for row in rows:
+        try:
+            state = finalize_assessment(row[0])
+        except Exception:
+            logger.exception('Tutor waited for assessment finalization')
+            raise HTTPException(503, 'Your mark is saved. The tutor is still preparing your feedback; try again shortly.') from None
+        if state and state['finalization_status'] != 'completed':
+            raise HTTPException(503, 'Your mark is saved. The tutor is still preparing your feedback; try again shortly.')
 
 
 def list_assessments(owner, topic_number):
@@ -219,3 +366,28 @@ def list_assessments(owner, topic_number):
         row['status'] = row.pop('effective_status')
         row['error_code'] = row.pop('effective_error_code')
     return {'assessments': [serialize(row, row['question_part_id'], row['attempt_number']) for row in rows]}
+
+
+def get_assessment(owner, assessment_id):
+    """Return one owner-scoped job for efficient browser polling."""
+    with connect(autocommit=True) as connection, connection.cursor(row_factory=dict_row) as cursor:
+        cursor.execute('''select a.*, r.question_part_id, (s.visual_answer is not null) as visual_submission,
+                (select count(distinct a2.submission_id)
+                    from math_mate.assessments a2
+                    join math_mate.response_submissions s2 on s2.id = a2.submission_id
+                    where s2.response_id = s.response_id
+                        and s2.response_revision <= s.response_revision) as attempt_number,
+                case when a.status in ('pending', 'processing')
+                        and a.updated_at < now() - interval '3 minutes' then 'failed' else a.status end as effective_status,
+                case when a.status in ('pending', 'processing')
+                        and a.updated_at < now() - interval '3 minutes' then 'interrupted' else a.error_code end as effective_error_code
+            from math_mate.assessments a
+            join math_mate.response_submissions s on s.id = a.submission_id
+            join math_mate.student_responses r on r.id = s.response_id
+            where a.id = %s and r.user_id = %s''', (assessment_id, owner))
+        row = cursor.fetchone()
+    if not row:
+        raise HTTPException(404, 'Assessment not found')
+    row['status'] = row.pop('effective_status')
+    row['error_code'] = row.pop('effective_error_code')
+    return serialize(row, row['question_part_id'], row['attempt_number'])

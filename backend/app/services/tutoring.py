@@ -144,6 +144,10 @@ def start_turn(part_id, body, owner):
     """Commit the turn as processing and gather its context. Returns a TurnPlan, or a finished turn on retry."""
     if not ai_enabled():
         raise HTTPException(503, 'The AI tutor is not available yet. Your work is saved.')
+    # A mark may become visible while its slower memory projections finish.
+    # Finalize (or wait for the worker finalizing) before the tutor reads them.
+    from . import assessments
+    assessments.ensure_part_finalized(owner, part_id)
     with connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
         # One round trip: the question, the saved draft and whether this message was sent before.
         cursor.execute('''select q.question_data,
