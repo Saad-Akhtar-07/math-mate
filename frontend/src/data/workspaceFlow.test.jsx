@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { getQuestionBank } from '../api/content.js'
 import {
-  getStudentResponses, getTutorChatTurns, getTutorReviews, requestTutorReview, saveStudentResponse,
+  getStudentResponses, getTutorChatTurns, getTutorReview, getTutorReviews, requestTutorReview, saveStudentResponse,
   sendTutorChatMessage, submitStudentResponse, uploadSolutionImage,
 } from '../api/submissions.js'
 import QuestionPracticePage from '../pages/QuestionPracticePage.jsx'
@@ -14,7 +14,7 @@ vi.mock('../api/content.js', () => ({ getQuestionBank: vi.fn(), getQuestionPartS
 vi.mock('../api/submissions.js', async (original) => ({
   ...await original(),
   getStudentResponses: vi.fn(), getStudentResponse: vi.fn(), saveStudentResponse: vi.fn(), submitStudentResponse: vi.fn(),
-  getTutorReviews: vi.fn(), getTutorChatTurns: vi.fn(), requestTutorReview: vi.fn(), sendTutorChatMessage: vi.fn(),
+  getTutorReview: vi.fn(), getTutorReviews: vi.fn(), getTutorChatTurns: vi.fn(), requestTutorReview: vi.fn(), sendTutorChatMessage: vi.fn(),
   getResponseSubmissions: vi.fn(), uploadSolutionImage: vi.fn(), getSolutionImageUrl: vi.fn(async () => ({ url: 'https://storage.example.test/page.jpg' })),
 }))
 
@@ -52,6 +52,7 @@ beforeEach(() => {
   revision = 0
   getStudentResponses.mockResolvedValue([])
   getTutorReviews.mockResolvedValue([])
+  getTutorReview.mockResolvedValue(marked({}))
   getTutorChatTurns.mockResolvedValue([])
   saveStudentResponse.mockImplementation(async (partId, text, expected) => {
     revision = expected + 1
@@ -87,6 +88,26 @@ test('Check my work submits once, shows marks by the working and feedback in the
   const reading = screen.getByRole('button', { name: 'What I read' })
   fireEvent.click(reading)
   expect(reading.getAttribute('aria-expanded')).toBe('true')
+})
+
+test('queued marking returns quickly and polls only that assessment until its committed result is ready', async () => {
+  requestTutorReview.mockResolvedValue(marked({
+    status: 'pending', outcome: null, marks_awarded: null, feedback: null, what_i_read: null,
+  }))
+  getTutorReview
+    .mockResolvedValueOnce(marked({ status: 'processing', outcome: null, marks_awarded: null, feedback: null }))
+    .mockResolvedValue(marked({ marks_awarded: 2, feedback: 'Correct work.' }))
+  workspace([question([{ id: 'q1-a', label: '(a)', marks: 2, prompt: [paragraph('Solve x + 2 = 7.')] }])])
+  const answer = await openAnswer()
+  fireEvent.change(answer, { target: { value: 'x = 5' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Check my work' }))
+
+  await waitFor(() => expect(requestTutorReview).toHaveBeenCalledWith('q1-a', 1))
+  expect(screen.getByRole('button', { name: /Checking/ }).disabled).toBe(true)
+  expect(await screen.findByText('2 of 2 marks', {}, { timeout: 2000 })).toBeTruthy()
+  expect(getTutorReview).toHaveBeenCalledTimes(2)
+  expect(getTutorReview).toHaveBeenCalledWith('r1')
+  expect(getTutorReviews).toHaveBeenCalledTimes(1)
 })
 
 test('lost marks open concise teacher-style marking with optional examiner details', async () => {

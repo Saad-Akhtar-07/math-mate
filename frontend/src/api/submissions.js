@@ -130,14 +130,17 @@ export async function getTutorReviews(topicNumber) {
   return data.assessments
 }
 
-// Submits the saved revision and waits for AI marking, so no polling is needed.
-// If the connection drops first, marking still finishes and getTutorReviews shows it.
+export function getTutorReview(assessmentId, options = {}) {
+  return authenticatedRequest(`/me/assessments/${encodeURIComponent(assessmentId)}`, options)
+}
+
+// Queues the saved revision and returns immediately. The page polls only this
+// assessment while the worker marks it; a completed result is already durable.
 export function requestTutorReview(questionPartId, expectedRevision) {
-  return authenticatedRequest(`/me/responses/${encodeURIComponent(questionPartId)}/assessments?wait=true`, {
+  return authenticatedRequest(`/me/responses/${encodeURIComponent(questionPartId)}/assessments`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ expected_revision: expectedRevision }),
-    timeoutMs: 120000,
   })
 }
 

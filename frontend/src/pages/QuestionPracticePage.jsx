@@ -6,6 +6,7 @@ import {
   getStudentResponses,
   getStudentResponse,
   getTutorChatTurns,
+  getTutorReview,
   getTutorReviews,
   removeSolutionImage,
   requestTutorReview,
@@ -316,19 +317,64 @@ export default function QuestionPracticePage() {
     }
   }, [topicNumber, questionBank, usesLocalDrafts, aiEnabled])
 
-  const hasPendingTutorWork = reviews.some((item) => ['pending', 'processing'].includes(item.status))
-    || chatTurns.some((item) => ['pending', 'processing'].includes(item.status))
-    || Object.values(reviewStates).includes('reviewing')
+  const pendingReviewIds = reviews
+    .filter((item) => isPending(item.status))
+    .map((item) => item.id)
+    .sort()
+    .join(',')
   useEffect(() => {
-    if (!hasPendingTutorWork || !topic) return undefined
+    if (!pendingReviewIds) return undefined
+    let cancelled = false
+    let timer
+    let delayIndex = 0
+    const assessmentIds = pendingReviewIds.split(',')
+    const pendingDelays = [500, 1000, 1500, 2000, 3000]
+    const refresh = async () => {
+      const results = await Promise.allSettled(assessmentIds.map((id) => getTutorReview(id)))
+      if (cancelled) return
+      const updated = results.filter((result) => result.status === 'fulfilled').map((result) => result.value)
+      if (updated.length) {
+        setReviews((current) => current.map((review) =>
+          updated.find((item) => item.id === review.id) || review))
+        const terminal = updated.filter((review) => !isPending(review.status))
+        if (terminal.length) {
+          setReviewStates((current) => {
+            const next = { ...current }
+            terminal.forEach((review) => { next[review.question_part_id] = review.status === 'completed' ? 'complete' : 'error' })
+            return next
+          })
+          setReviewErrors((current) => {
+            const next = { ...current }
+            terminal.forEach((review) => { next[review.question_part_id] = review.status === 'failed' ? review.error_message : '' })
+            return next
+          })
+        }
+      }
+      const shouldContinue = results.some((result) =>
+        result.status === 'rejected' || isPending(result.value.status))
+      if (shouldContinue) {
+        const activelyMarking = updated.some((review) => review.status === 'processing')
+        const delay = document.hidden
+          ? 5000
+          : activelyMarking ? 450 : pendingDelays[Math.min(delayIndex++, pendingDelays.length - 1)]
+        timer = setTimeout(refresh, delay)
+      }
+    }
+    timer = setTimeout(refresh, pendingDelays[delayIndex++])
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [pendingReviewIds])
+
+  const hasPendingChatWork = chatTurns.some((item) => isPending(item.status))
+    || Object.values(chatStates).includes('sending')
+  useEffect(() => {
+    if (!hasPendingChatWork || !topic) return undefined
     let cancelled = false
     let timer
     const refresh = async () => {
-      const results = await Promise.allSettled([getTutorReviews(topicNumber), getTutorChatTurns(topicNumber)])
+      const result = await Promise.allSettled([getTutorChatTurns(topicNumber)])
       if (cancelled) return
-      if (results[0].status === 'fulfilled') setReviews(results[0].value)
-      if (results[1].status === 'fulfilled') {
-        const saved = results[1].value
+      if (result[0].status === 'fulfilled') {
+        const saved = result[0].value
         setChatTurns((current) => [...saved, ...current.filter((turn) =>
           !saved.some((item) => item.client_message_id === turn.client_message_id))])
       }
@@ -336,7 +382,7 @@ export default function QuestionPracticePage() {
     }
     timer = setTimeout(refresh, 2500)
     return () => { cancelled = true; clearTimeout(timer) }
-  }, [hasPendingTutorWork, topicNumber])
+  }, [hasPendingChatWork, topicNumber])
 
   useEffect(() => {
     if (!topic) return
@@ -587,7 +633,7 @@ export default function QuestionPracticePage() {
   }
 
   const askTutor = async (type, part) => {
-    if (!hasQuestions || busyPartsRef.current.has(part.id)) return
+    if (!hasQuestions || busyPartsRef.current.has(part.id) || reviewStates[part.id] === 'reviewing') return
     if (type === 'hint') {
       return sendTutorMessage(part, 'Please give me one small hint for the next step, without revealing the answer.', undefined, 'hint')
     }
@@ -617,7 +663,13 @@ export default function QuestionPracticePage() {
         const withoutDuplicate = current.filter((item) => item.id !== review.id)
         return [...withoutDuplicate, review].sort((a, b) => a.attempt_number - b.attempt_number)
       })
-      setReviewStates((current) => ({ ...current, [part.id]: 'complete' }))
+      setReviewStates((current) => ({
+        ...current,
+        [part.id]: isPending(review.status) ? 'reviewing' : review.status === 'completed' ? 'complete' : 'error',
+      }))
+      if (review.status === 'failed') {
+        setReviewErrors((current) => ({ ...current, [part.id]: review.error_message || 'This check did not complete.' }))
+      }
       // Marking submits this revision; it stays submitted until the work changes.
       if ((answersRef.current[part.id] || '') === saved.typed_work) setSubmittedParts((current) => ({ ...current, [part.id]: true }))
     } catch (error) {

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { getTutorReviews, requestTutorReview, sendTutorChatMessage } from './submissions.js'
+import { getTutorReview, getTutorReviews, requestTutorReview, sendTutorChatMessage } from './submissions.js'
 import { setAccessTokenProviderForTests } from '../auth/supabase.js'
 
 const originalFetch = globalThis.fetch
@@ -74,11 +74,18 @@ test('marking requests and results use the account token', async () => {
   const requests = []
   globalThis.fetch = async (url, options) => {
     requests.push({ url, options })
-    return new Response(JSON.stringify(options.method === 'POST' ? { id: 'a1', status: 'completed' } : { assessments: [] }))
+    const body = options.method === 'POST'
+      ? { id: 'a1', status: 'pending' }
+      : url.endsWith('/assessments/a1') ? { id: 'a1', status: 'completed' } : { assessments: [] }
+    return new Response(JSON.stringify(body))
   }
   assert.deepEqual(await getTutorReviews('2'), [])
-  assert.equal((await requestTutorReview('part-1', 3)).status, 'completed')
+  assert.equal((await requestTutorReview('part-1', 3)).status, 'pending')
+  assert.equal((await getTutorReview('a1')).status, 'completed')
   assert.deepEqual(JSON.parse(requests[1].options.body), { expected_revision: 3 })
+  assert.ok(requests[1].url.endsWith('/api/v1/me/responses/part-1/assessments'))
+  assert.ok(!requests[1].url.includes('wait=true'))
+  assert.ok(requests[2].url.endsWith('/api/v1/me/assessments/a1'))
   assert.ok(requests.every((request) => request.options.headers.Authorization === 'Bearer account-token'))
 })
 
