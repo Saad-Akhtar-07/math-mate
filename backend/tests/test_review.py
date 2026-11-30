@@ -66,3 +66,9 @@ def test_serialize_sends_the_review_and_older_attempts_have_none():
     assert serialize(row({'status': 'marked', 'what_i_read': WRONG, 'review': review}), 'p', 1)['review'] == review
     assert serialize(row({'status': 'marked', 'what_i_read': WRONG}), 'p', 1)['review'] is None
     assert serialize({**row({'status': 'unreadable', 'review': review}), 'status': 'unreadable'}, 'p', 1)['review'] is None
+
+
+def test_queue_failure_is_retryable_even_for_a_visual_submission():
+    failed = {**row({}), 'status': 'failed', 'error_code': 'queue_unavailable',
+              'run_count': 0, 'visual_submission': True}
+    assert serialize(failed, 'p', 1)['can_retry'] is True

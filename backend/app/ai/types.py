@@ -50,6 +50,7 @@ class InvalidOutput(AIError):
 
 _EXTRA_MESSAGES = {
     'interrupted': 'This request was interrupted. Your work is saved; please try again.',
+    'queue_unavailable': 'Marking is temporarily unavailable. Your work is saved; please try again shortly.',
     'storage': 'A solution page could not be read for marking. Please try again.',
     'internal': 'Something went wrong on our side. Your work is saved; please try again.',
 }

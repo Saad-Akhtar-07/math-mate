@@ -5,8 +5,21 @@ batches: one insert for all events, then a fixed number of statements however
 many outcomes an assessment touches.
 """
 
+from psycopg.rows import dict_row
+
 from ..tutoring import bkt, catalogue
 from ..tutoring.learner_model import FORMULA_VERSION, DEFAULT_PRIOR, assessment_evidence, mastery, resolution_evidence
+
+
+def pipeline_reads(cursor, statements):
+    """Send independent reads together so remote Supabase costs one network wait."""
+    queued = []
+    with cursor.connection.pipeline():
+        for sql, params in statements:
+            item = cursor.connection.cursor(row_factory=dict_row)
+            item.execute(sql, params)
+            queued.append(item)
+    return [item.fetchall() for item in queued]
 
 
 def insert_events(cursor, user_id, part_id, source_kind, source_id, events):
@@ -31,15 +44,17 @@ def refresh_outcomes(cursor, user_id, codes):
     codes = sorted(codes)
     siblings = {code: [item.code for item in known.values()
                        if item.subtopic == catalogue.subtopic_of(code) and item.code != code] for code in codes}
-    cursor.execute('''select outcome_code, score, weight, created_at from math_mate.learning_events
-        where user_id = %s and outcome_code = any(%s) and kind = 'attempt' ''', (user_id, codes))
+    attempt_rows, state_rows = pipeline_reads(cursor, [
+        ('''select outcome_code, score, weight, created_at from math_mate.learning_events
+            where user_id = %s and outcome_code = any(%s) and kind = 'attempt' ''', (user_id, codes)),
+        ('''select outcome_code, mastery from math_mate.user_outcome_state
+            where user_id = %s and outcome_code = any(%s)''',
+         (user_id, sorted({code for group in siblings.values() for code in group}))),
+    ])
     attempts = {}
-    for row in cursor.fetchall():
+    for row in attempt_rows:
         attempts.setdefault(row['outcome_code'], []).append((row['score'], row['weight'], row['created_at']))
-    cursor.execute('''select outcome_code, mastery from math_mate.user_outcome_state
-        where user_id = %s and outcome_code = any(%s)''',
-        (user_id, sorted({code for group in siblings.values() for code in group})))
-    states = {row['outcome_code']: float(row['mastery']) for row in cursor.fetchall()}
+    states = {row['outcome_code']: float(row['mastery']) for row in state_rows}
     rows = []
     for code in codes:
         if code not in attempts:
@@ -79,13 +94,15 @@ def record_standard_bkt_baseline(cursor, user_id, part_id, assessment_id, events
     siblings = {code: [item.code for item in known.values()
                        if item.subtopic == catalogue.subtopic_of(code) and item.code != code] for code in codes}
     related = sorted({*codes, *(item for group in siblings.values() for item in group)})
-    cursor.execute('''select outcome_code, mastery, attempts from math_mate.user_outcome_state
-        where user_id = %s and outcome_code = any(%s)''', (user_id, related))
-    weighted = {row['outcome_code']: row for row in cursor.fetchall()}
-    cursor.execute('''select outcome_code, mastery, evidence_count from math_mate.bkt_states
-        where user_id = %s and model_version = %s and outcome_code = any(%s) for update''',
-        (user_id, bkt.MODEL_VERSION, codes))
-    shadow = {row['outcome_code']: row for row in cursor.fetchall()}
+    weighted_rows, shadow_rows = pipeline_reads(cursor, [
+        ('''select outcome_code, mastery, attempts from math_mate.user_outcome_state
+            where user_id = %s and outcome_code = any(%s)''', (user_id, related)),
+        ('''select outcome_code, mastery, evidence_count from math_mate.bkt_states
+            where user_id = %s and model_version = %s and outcome_code = any(%s) for update''',
+         (user_id, bkt.MODEL_VERSION, codes)),
+    ])
+    weighted = {row['outcome_code']: row for row in weighted_rows}
+    shadow = {row['outcome_code']: row for row in shadow_rows}
 
     prediction_rows, state_rows = [], []
     for event in attempts:
@@ -202,15 +219,17 @@ def record_context_bkt(cursor, user_id, part_id, assessment_id, events, context_
     if not attempts:
         return
     codes = sorted({event.outcome_code for event in attempts})
-    cursor.execute('''select outcome_code, created_at from math_mate.learning_events
-        where user_id = %s and source_kind = 'assessment' and source_id = %s
-            and kind = 'attempt' and outcome_code = any(%s)''', (user_id, assessment_id, codes))
-    current_times = {row['outcome_code']: row['created_at'] for row in cursor.fetchall()}
-    cursor.execute('''select outcome_code, mastery, evidence_count, last_evidence_at
-        from math_mate.bkt_states
-        where user_id = %s and model_version = %s and outcome_code = any(%s) for update''',
-        (user_id, bkt.CONTEXT_MODEL_VERSION, codes))
-    shadow = {row['outcome_code']: row for row in cursor.fetchall()}
+    current_rows, shadow_rows = pipeline_reads(cursor, [
+        ('''select outcome_code, created_at from math_mate.learning_events
+            where user_id = %s and source_kind = 'assessment' and source_id = %s
+                and kind = 'attempt' and outcome_code = any(%s)''', (user_id, assessment_id, codes)),
+        ('''select outcome_code, mastery, evidence_count, last_evidence_at
+            from math_mate.bkt_states
+            where user_id = %s and model_version = %s and outcome_code = any(%s) for update''',
+         (user_id, bkt.CONTEXT_MODEL_VERSION, codes)),
+    ])
+    current_times = {row['outcome_code']: row['created_at'] for row in current_rows}
+    shadow = {row['outcome_code']: row for row in shadow_rows}
 
     missing = [code for code in codes if code not in shadow]
     history = {code: [] for code in missing}
