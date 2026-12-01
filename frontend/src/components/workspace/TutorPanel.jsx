@@ -8,6 +8,9 @@ import { ReadAloud, VoiceInputPanel, VoiceMicButton, VoicePreferences, VoiceStat
 import StreamingTutorText from './StreamingTutorText.jsx'
 
 const isPending = (status) => status === 'pending' || status === 'processing'
+const speechText = (item) => item.kind === 'review'
+  ? (item.value.feedback || item.value.error_message || 'This check did not complete.')
+  : (item.value.tutor_message || '')
 
 function ThinkingBubble({ text }) {
   const [slow, setSlow] = useState(false)
@@ -86,7 +89,7 @@ export default function TutorPanel({
       const key = `${item.kind}:${item.value.client_message_id || item.value.id}`
       if (isPending(item.value.status)) awaitingVoice.current.add(key)
       else if (awaitingVoice.current.delete(key) && item.value.status === 'completed' && speech.autoRead && voiceInput.state === 'idle') {
-        speech.play(item.kind, item.value.id)
+        speech.play(item.kind, item.value.id, speechText(item))
       }
     }
   }, [chatTurns, reviews, speech.autoRead, voiceInput.state])
@@ -129,7 +132,7 @@ export default function TutorPanel({
       <div className="ws-voice-popover-head"><strong>Voice settings</strong>
         <button type="button" className="ws-icon-button" aria-label="Close voice settings" onClick={() => { setShowVoiceSettings(false); settingsButtonRef.current?.focus() }}><X size={16} aria-hidden="true" /></button>
       </div>
-      <VoicePreferences speech={speech} />
+      <VoicePreferences speech={speech} input={voiceInput} />
     </section>}
 
     {ready && <div className="ws-help">
@@ -147,14 +150,14 @@ export default function TutorPanel({
               : <div className={`ws-msg is-tutor${item.value.status === 'failed' ? ' is-error' : ''}`}>
                 <span className="ws-msg-label">{item.value.status === 'failed' ? 'Not checked' : 'Feedback'}</span>
                 <div className="ws-bubble"><TutorText text={item.value.feedback || item.value.error_message || 'This check did not complete.'} /></div>
-                {item.value.status === 'completed' && <ReadAloud speech={speech} type="review" id={item.value.id} disabled={voiceInput.state !== 'idle'} />}
+                {item.value.status === 'completed' && <ReadAloud speech={speech} type="review" id={item.value.id} text={speechText(item)} disabled={voiceInput.state !== 'idle'} />}
               </div>}
           </div> : <div className="ws-turn" key={`chat-${item.value.client_message_id}`}>
             <div className="ws-msg is-student"><span className="sr-only">You</span><div className="ws-bubble">{item.value.learner_message}</div></div>
             {item.value.status === 'completed' && <div className="ws-msg is-tutor">
               <span className="ws-msg-label">{TEACHING_MOVE_LABELS[item.value.teaching_move] || 'Tutor'}</span>
               <div className="ws-bubble"><TutorText text={item.value.tutor_message} /></div>
-              <ReadAloud speech={speech} type="chat" id={item.value.id} disabled={voiceInput.state !== 'idle'} />
+              <ReadAloud speech={speech} type="chat" id={item.value.id} text={speechText(item)} disabled={voiceInput.state !== 'idle'} />
             </div>}
             {isPending(item.value.status) && (item.value.tutor_message
               ? <div className="ws-msg is-tutor"><span className="ws-msg-label">{TEACHING_MOVE_LABELS[item.value.teaching_move] || 'Tutor'}</span><div className="ws-bubble"><StreamingTutorText text={item.value.tutor_message} /></div></div>

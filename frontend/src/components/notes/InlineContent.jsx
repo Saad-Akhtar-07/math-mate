@@ -1,5 +1,6 @@
 import React from 'react'
 import MathRenderer from './MathRenderer.jsx'
+import { splitTutorContent } from '../../utils/tutorText.js'
 
 /**
  * Parses a string that may contain embedded $...$ inline LaTeX expressions.
@@ -7,16 +8,14 @@ import MathRenderer from './MathRenderer.jsx'
 function renderMixedText(text, keyPrefix) {
   if (!text || typeof text !== 'string') return text
 
-  // Split on $...$ patterns
-  const parts = text.split(/(\$[^$]+\$)/g)
-  if (parts.length === 1) return text
+  const parts = splitTutorContent(text)
+  if (parts.length === 1 && parts[0].type === 'text') return text
 
   return parts.map((part, i) => {
-    if (part.startsWith('$') && part.endsWith('$') && part.length > 2) {
-      const mathContent = part.slice(1, -1)
-      return <MathRenderer key={`${keyPrefix}-m-${i}`} latex={mathContent} display={false} />
+    if (part.type === 'math') {
+      return <MathRenderer key={`${keyPrefix}-m-${i}`} latex={part.value} display={false} />
     }
-    return <React.Fragment key={`${keyPrefix}-t-${i}`}>{part}</React.Fragment>
+    return <React.Fragment key={`${keyPrefix}-t-${i}`}>{part.value}</React.Fragment>
   })
 }
 

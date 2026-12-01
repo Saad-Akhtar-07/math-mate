@@ -82,7 +82,7 @@ test('voice settings stay out of the conversation and can be dismissed with Esca
   expect(screen.queryByRole('combobox', { name: 'Tutor voice' })).toBeNull()
   const settings = screen.getByRole('button', { name: 'Voice settings' })
   fireEvent.click(settings)
-  expect(screen.getByRole('combobox', { name: 'Tutor voice' }).value).toBe('device')
+  expect(screen.getByRole('combobox', { name: 'Tutor voice' }).value).toBe('default')
   fireEvent.keyDown(document, { key: 'Escape' })
   expect(screen.queryByRole('combobox', { name: 'Tutor voice' })).toBeNull()
   expect(settings.getAttribute('aria-expanded')).toBe('false')
