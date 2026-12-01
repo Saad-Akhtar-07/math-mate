@@ -23,7 +23,8 @@
     "lucide-react": "^1.33.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
-    "react-router-dom": "^7.18.2"
+    "react-router-dom": "^7.18.2",
+    "speech-rule-engine": "4.1.5"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.3",

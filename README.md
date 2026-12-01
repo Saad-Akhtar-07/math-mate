@@ -93,7 +93,7 @@ From `frontend/`, run `npm run test:all` and `npm run build`.
 Run `npm run test:questions` after adding JSON papers. It checks that imported blocks render and graph labels stay inside the SVG viewport; the labelled distance–time graph is a regression case for text overlapping a line.
 Keep `caption` and diagram label text student-facing. The question tests also reject internal source-paper wording and corrupted characters in rendered blocks. Use `display_view_box` on a `pattern_sequence` when its symbols need a tighter, shared view across panels.
 
-The frontend needs the FastAPI server and a verified Supabase account. The AI marking and tutor clients use the Supabase access token; the voice client is kept for a later voice service and remains disabled.
+The frontend needs the FastAPI server and a verified Supabase account. The AI marking and tutor clients use the Supabase access token. Tutor voice is frontend-only: current Chrome can use its on-device English speech pack for dictation, with Chrome's speech service as a disclosed fallback, and device speech reads replies aloud. Mathematical read-aloud is generated locally from KaTeX MathML using the open-source Speech Rule Engine. MathMate does not upload or store voice recordings and has no voice API endpoint.
 
 ## Database design
 

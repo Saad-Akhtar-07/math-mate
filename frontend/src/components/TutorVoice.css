@@ -10,6 +10,7 @@
 
 .voice-status{color:var(--accent)}
 .voice-notice{width:100%;margin:6px 0 0;line-height:1.5;color:var(--update-text)}
+.voice-interim{width:100%;margin:6px 0;padding:8px;border-left:3px solid var(--accent);color:var(--text-secondary);font-style:italic}
 .voice-spoken{width:100%;margin:2px 0;padding:8px;border-left:3px solid var(--accent);background:var(--accent-soft);line-height:1.6;max-height:120px;overflow:auto}
 .voice-spoken span{display:block;font-size:10px;font-weight:700;text-transform:uppercase;color:var(--accent)}
 .tutor-voice-input small{display:block;margin-top:7px;font-size:10px;line-height:1.5;color:var(--text-secondary)}

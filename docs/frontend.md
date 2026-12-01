@@ -10,6 +10,14 @@ The frontend is a Vite + React application. It authenticates students with Supab
 4. Hooks in `src/hooks/` turn API data and browser capabilities into state used by pages.
 5. Pages compose reusable components; they do not query Supabase PostgreSQL directly.
 
+## Tutor voice
+
+Tutor voice is a progressive browser feature and does not use a MathMate backend endpoint. In current Chrome, the microphone hook prefers an installed on-device English recognition pack and offers a separate one-time offline setup instead of delaying the student's first recording with a download. If local recognition is unavailable, Chrome may use its own speech service; the UI identifies the active mode and always leaves the editable text composer available. Recognized text is never sent until the student reviews it and chooses to use it.
+
+Read-aloud uses the device's installed English voices. Plain replies are prepared immediately. For replies containing `$...$` LaTeX, KaTeX first produces MathML and the Apache-2.0 Speech Rule Engine converts that structure to ClearSpeak or MathSpeak. The engine and packaged English rules are dynamically loaded only when mathematical speech is requested, conversions are cached for the browser session, and no CDN or paid provider is contacted. Invalid notation is identified and read literally rather than guessed.
+
+Voice tests mock Chrome recognition and device speech. A small local semantic test runs the packaged speech rules against nested synthetic LaTeX; it makes no network or paid-AI request.
+
 `localStorage` is only a recovery copy for unsaved answer text and small UI preferences. Confirmed answers, submissions, images, tutor turns and progress live in Supabase through the backend.
 
 ## Source layout
