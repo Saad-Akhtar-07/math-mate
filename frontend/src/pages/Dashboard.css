@@ -25,6 +25,9 @@
 
 .db-bar { height: 8px; flex: 1 1 auto; border-radius: var(--radius-pill); background: var(--surface-2); overflow: hidden; }
 .db-bar > span { display: block; height: 100%; border-radius: var(--radius-pill); background: var(--brand); }
+.db-bar.is-good > span { background: var(--good); }
+.db-bar.is-part > span { background: var(--part-fill); }
+.db-bar.is-bad > span { background: var(--bad); }
 .db-chip { align-self: flex-start; padding: 5px 11px; border-radius: var(--radius-pill); display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; white-space: nowrap; }
 .db-chip.is-good { background: var(--good-soft); color: var(--good); }
 .db-chip.is-part { background: var(--part-soft); color: var(--part); }

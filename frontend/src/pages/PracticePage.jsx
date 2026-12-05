@@ -5,7 +5,7 @@ import { syllabus } from '../data/syllabus.js'
 import useLearnerProgress from '../hooks/useLearnerProgress.js'
 import { useAvailableTopics, useTopicQuestions } from '../hooks/useQuestionContent.js'
 import { workspacePath } from '../utils/paths.js'
-import { focusSubtopic, subtopicStats, suggestQuestions, summariseProgress } from '../utils/progress.js'
+import { focusArea, subtopicStats, suggestQuestions, summariseProgress } from '../utils/progress.js'
 import NotFound from './NotFound.jsx'
 import './Dashboard.css'
 import './Practice.css'
@@ -26,8 +26,8 @@ export default function PracticePage() {
 
   const stats = subtopicStats(topic, questions, progress.responses, progress.reviews)
   const summary = summariseProgress(questions, progress.responses, progress.reviews)
-  const focus = focusSubtopic(stats)
-  const suggestion = suggestQuestions(topic, questions, progress.responses, progress.reviews, { limit: 1 })[0]
+  const focus = focusArea(stats, progress.skills)
+  const suggestion = suggestQuestions(topic, questions, progress.responses, progress.reviews, { limit: 1, skills: progress.skills })[0]
   const facts = [`${questions.length} questions`, `${topic.subtopics.length} subtopics`]
   if (summary.tried) facts.push(`You have tried ${summary.tried}`)
   const comingSoon = available.topics.some((item) => !item.count && item.topic.number !== topic.number)

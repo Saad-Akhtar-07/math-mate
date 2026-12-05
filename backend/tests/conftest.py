@@ -70,7 +70,7 @@ def client(monkeypatch):
     from backend.app import main as api
     from backend.app.api import dependencies
     from backend.app.db.connection import connect
-    from backend.app.services import (assessments, questions, responses, storage_cleanup,
+    from backend.app.services import (assessments, dashboard, questions, responses, storage_cleanup,
                                       tutoring, uploads)
 
     questions.clear_content_cache()
@@ -119,7 +119,7 @@ def client(monkeypatch):
             with connection.transaction():
                 yield connection
         for module in (dependencies, questions, responses, uploads, storage_cleanup,
-                       assessments, tutoring, gateway):
+                       assessments, dashboard, tutoring, gateway):
             monkeypatch.setattr(module, 'connect', request_connection)
         def verify_test_token(token):
             try:

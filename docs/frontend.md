@@ -18,6 +18,10 @@ Read-aloud uses the device's installed English voices. Plain replies are prepare
 
 Voice tests mock Chrome recognition and device speech. A small local semantic test runs the packaged speech rules against nested synthetic LaTeX; it makes no network or paid-AI request.
 
+## Skill levels and suggestions
+
+The dashboard response includes the backend learner model's skill estimates for the topic: one per syllabus outcome and one per subtopic. The browser never computes mastery itself. `utils/progress.js` uses the estimates to choose the focus area (the weakest trusted skill, otherwise the lowest average mark) and a suggested question whose parts' `outcomeCodes` include that skill. A level is shown only once the backend sends one; before that the page says "Too early to tell".
+
 `localStorage` is only a recovery copy for unsaved answer text and small UI preferences. Confirmed answers, submissions, images, tutor turns and progress live in Supabase through the backend.
 
 ## Source layout
@@ -50,7 +54,7 @@ frontend/src/
 | `/topic/:topicNumber` | Practice | Topic overview and subtopic progress |
 | `/topic/:topicNumber/:subtopicNumber` | Subtopic | Filtered question list |
 | `/topic/:topicNumber/practice` | Question practice | Answers, uploads, marking and tutor workspace |
-| `/progress` | Progress | Results, weak areas and recent attempts |
+| `/progress` | Progress | Results, skill levels, weak areas and recent attempts |
 
 All student routes require a valid Supabase session. Vercel rewrites direct browser requests to `index.html`, and React Router chooses the screen.
 

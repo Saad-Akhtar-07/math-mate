@@ -4,7 +4,8 @@ import { readDrafts } from '../data/localDrafts.js'
 import { latestReviewsByPart, responsesByPart } from '../utils/progress.js'
 
 // Maps hold the latest per part; the lists keep every saved answer and attempt (for dates and history).
-const EMPTY = { responses: new Map(), reviews: new Map(), responseList: [], reviewList: [] }
+// Skills are the backend's BKT estimates per syllabus outcome, and their mean per subtopic.
+const EMPTY = { responses: new Map(), reviews: new Map(), responseList: [], reviewList: [], skills: [], subtopicSkills: [] }
 
 /**
  * Saved work and latest marks for a topic, for showing progress in lists.
@@ -31,8 +32,8 @@ export default function useLearnerProgress(topicNumber, questions, questionsLoad
     let active = true
     setState((current) => ({ ...current, key, loading: true, error: '' }))
     getDashboardProgress(topicNumber)
-      .then(({ responses, assessments: reviews }) => {
-        if (active) setState({ key, responses: responsesByPart(responses), reviews: latestReviewsByPart(reviews), responseList: responses, reviewList: reviews, loading: false, error: '' })
+      .then(({ responses, assessments: reviews, skills = [], subtopic_skills: subtopicSkills = [] }) => {
+        if (active) setState({ key, responses: responsesByPart(responses), reviews: latestReviewsByPart(reviews), responseList: responses, reviewList: reviews, skills, subtopicSkills, loading: false, error: '' })
       })
       .catch((error) => { if (active) setState({ key, ...EMPTY, loading: false, error: error.message }) })
     return () => { active = false }

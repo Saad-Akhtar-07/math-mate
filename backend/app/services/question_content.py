@@ -2,7 +2,7 @@
 
 import copy
 from ..core.config import ai_enabled, storage_configured
-from ..tutoring.part_context import ai_markable_response
+from ..tutoring.part_context import ai_markable_response, primary_outcome_codes
 
 
 def leaf_parts(part, parent_prompts=None, parent_labels=None):
@@ -37,6 +37,10 @@ def public_question(row):
         "prompt": [],
     }]
     parts = [leaf for part in raw_parts for leaf in leaf_parts(part)]
+    for part in parts:
+        # The same outcomes the Marker records evidence against, so the browser can
+        # match a part to the student's skill estimates.
+        part["outcomeCodes"] = primary_outcome_codes(part, original)
     question.update({
         "parts": parts,
         "topicCode": row["topic_code"],

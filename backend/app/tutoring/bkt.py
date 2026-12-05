@@ -1,21 +1,31 @@
 """Deterministic Bayesian Knowledge Tracing for active memory and baselines.
 
-The original baseline accepts independent binary observations. The first
-Math Mate evolution is the active learner model: it distinguishes independent,
-assisted and after-solution opportunities and applies bucketed time-based
-forgetting. Its pooled parameters remain explicit, unfitted hypotheses and are
-kept versioned so future fitted replacements can be evaluated honestly.
+The original baseline accepts independent binary observations. The active
+learner model distinguishes independent, assisted and after-solution
+opportunities and applies bucketed time-based forgetting. Its pooled parameters
+remain explicit, unfitted hypotheses and are kept versioned so future fitted
+replacements can be evaluated honestly.
+
+v2 differs from v1 only in how a shown solution teaches: the learning
+transition is 0.05 instead of 0.25, and it applies once per question part.
+Resubmitting the same shown solution again therefore cannot raise mastery.
 """
 
 from dataclasses import dataclass
 
 
 MODEL_VERSION = 'bkt-shadow-v1'
-CONTEXT_MODEL_VERSION = 'bkt-context-time-v1'
+CONTEXT_MODEL_VERSION = 'bkt-context-time-v2'
 INDEPENDENT = 'independent'
 ASSISTED = 'assisted'
 AFTER_SOLUTION = 'after_solution'
 ATTEMPT_CONTEXTS = (INDEPENDENT, ASSISTED, AFTER_SOLUTION)
+
+# One threshold for every runtime reader (policy, tutor card, student view):
+# a state is trusted only after two diagnostic observations (see evidence_confidence).
+TRUSTED_CONFIDENCE = 0.5
+STRONG_MASTERY = 0.75
+DEVELOPING_MASTERY = 0.5
 
 
 @dataclass(frozen=True)
@@ -42,7 +52,7 @@ class ContextParameters:
     yet have enough evidence to estimate a parameter set per outcome. Assisted
     correctness has a higher guess probability, so it is weaker proof of
     existing mastery. A shown solution contributes no correctness observation;
-    only its learning transition is applied.
+    only its small learning transition is applied, once per question part.
     """
 
     initial_mastery: float = 0.5
@@ -52,7 +62,7 @@ class ContextParameters:
     assisted_learn: float = 0.20
     assisted_slip: float = 0.10
     assisted_guess: float = 0.40
-    after_solution_learn: float = 0.25
+    after_solution_learn: float = 0.05
     forget_16_30_days: float = 0.02
     forget_31_60_days: float = 0.05
     forget_over_60_days: float = 0.10
@@ -89,6 +99,19 @@ def evidence_confidence(observation_count):
     """
     count = max(0, int(observation_count))
     return round(count / (count + 2), 3) if count else 0.0
+
+
+def mastery_label(mastery):
+    if mastery >= STRONG_MASTERY:
+        return 'strong'
+    return 'developing' if mastery >= DEVELOPING_MASTERY else 'weak'
+
+
+def skill_level(mastery, confidence):
+    """A plain-language label, or None until the state is trusted."""
+    if mastery is None or confidence < TRUSTED_CONFIDENCE:
+        return None
+    return mastery_label(mastery)
 
 
 def probability_correct(mastery, parameters=BASELINE):
@@ -144,11 +167,19 @@ def context_probability_correct(mastery, context=INDEPENDENT, parameters=CONTEXT
     return mastery * (1.0 - slip) + (1.0 - mastery) * guess
 
 
-def contextual_update(mastery, correct, context, elapsed_days=None, parameters=CONTEXT_BASELINE):
-    """Apply forgetting, contextual observation evidence and contextual learning."""
+def contextual_update(mastery, correct, context, elapsed_days=None, parameters=CONTEXT_BASELINE,
+                      solution_seen_before=False):
+    """Apply forgetting, contextual observation evidence and contextual learning.
+
+    `solution_seen_before` marks a repeat after-solution submission on the same
+    question part; the shown solution has already taught what it can, so no
+    further learning transition is applied.
+    """
     before = min(1.0, max(0.0, float(mastery)))
     after_forgetting, bucket, forget = apply_forgetting(before, elapsed_days, parameters)
     learn, slip, guess = context_values(context, parameters)
+    if context == AFTER_SOLUTION and solution_seen_before:
+        learn = 0.0
     observation_used = context != AFTER_SOLUTION
     if observation_used:
         if correct:
