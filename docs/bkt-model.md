@@ -1,6 +1,11 @@
 # Math Mate BKT learner model
 
-Math Mate uses `bkt-context-time-v1` as its active learner model. Reliable Marker attempts update a separate mastery probability for each user and syllabus outcome. The Socratic policy reads that probability and its evidence confidence when choosing the starting help level. BKT does not mark work, interpret chat or write replies; Marker, Listener, policy and Composer keep those separate responsibilities.
+Math Mate uses `bkt-context-time-v2` as its active learner model. Reliable Marker attempts update a separate mastery probability for each user and syllabus outcome. Two runtime readers use that probability and its evidence confidence:
+
+- the Socratic policy, when choosing the starting help level, and the tutor's short learner summary;
+- the student's own pages, which show a skill level per subtopic, mark the weakest skill as the focus area and suggest a question that practises it.
+
+BKT does not mark work, interpret chat or write replies; Marker, Listener, policy and Composer keep those separate responsibilities.
 
 The earlier weighted formula and standard BKT remain evaluation baselines so the recorded experiments can still be reproduced. They do not guide live tutoring.
 
@@ -17,15 +22,26 @@ The standard baseline uses only independent marked attempts. Full marks is a cor
 | Slip `P(S)` | 0.10 |
 | Guess `P(G)` | 0.20 |
 
+### `bkt-context-time-v2` (active)
+
+v2 keeps every v1 parameter below except how a shown solution teaches:
+
+| Change | v1 | v2 |
+|---|---|---|
+| After-solution learning `P(T)` | 0.25 | 0.05 |
+| Repeated after-solution submissions on the same question part | each applied `P(T)` | only the first applies `P(T)`; later ones leave mastery unchanged |
+
+**Why:** under v1, a student who answered wrongly twice (mastery 0.13) and then resubmitted a shown solution four times reached 0.72, close to "strong", without any diagnostic evidence. A correct answer after a shown solution was already ignored as evidence, but the learning step still ratcheted mastery up on every copy. Under v2 the same sequence ends at 0.17. Once-per-part is checked from append-only `learning_events` (after-solution evidence has weight 0.25), so live updates and historical replay apply the same rule.
+
 ### `bkt-context-time-v1`
 
-This is Math Mate's first active BKT model. It is a pooled, unfitted parameterization informed by research on contextual guess/slip, tutoring scaffolds and time-aware BKT. The parameters are shared by every outcome because current data is too small for reliable skill-specific estimation. The fair-start experiment below remains evidence that these values are not yet proven better than weighted mastery.
+This was Math Mate's first active BKT model. Its rows remain in `bkt_states` and `bkt_updates` under their own version so earlier decisions stay reproducible. It is a pooled, unfitted parameterization informed by research on contextual guess/slip, tutoring scaffolds and time-aware BKT. The parameters are shared by every outcome because current data is too small for reliable skill-specific estimation.
 
 | Context | `P(T)` | `P(S)` | `P(G)` | How the observation is used |
 |---|---:|---:|---:|---|
 | Independent | 0.10 | 0.10 | 0.20 | Correct/incorrect updates mastery normally |
 | Assisted | 0.20 | 0.10 | 0.40 | Higher guess makes assisted correctness weaker evidence |
-| After solution | 0.25 | — | — | Correctness is ignored; only learning is applied |
+| After solution | 0.25 (v2: 0.05, once per part) | — | — | Correctness is ignored; only learning is applied |
 
 These values are versioned hypotheses, not fitted facts and not evidence that the model is better. Any fitted replacement must use a new model version so earlier forecasts and tutoring decisions remain reproducible.
 
@@ -33,7 +49,19 @@ These values are versioned hypotheses, not fitted facts and not evidence that th
 
 A new student has no skill-state rows. On the first validated attempt for an outcome, BKT starts from `P(L0) = 0.50`, processes the Marker label and stores the resulting personal state. Each later attempt reads that student's previous state and updates it online. This is personalized Bayesian state updating, not retraining the global guess, slip, learning or forgetting parameters.
 
-The tutor treats a state as uncertain until it has repeated diagnostic observations. Runtime confidence is `n / (n + 2)`, where `n` counts independent and assisted Marker observations; after-solution repetitions do not increase diagnostic confidence. One observation therefore has confidence `0.333`, two have `0.500`, and six have `0.750`.
+Every runtime reader treats a state as uncertain until it has repeated diagnostic observations. Runtime confidence is `n / (n + 2)`, where `n` counts independent and assisted Marker observations; after-solution repetitions do not increase diagnostic confidence. One observation therefore has confidence `0.333`, two have `0.500`, and six have `0.750`.
+
+A state is **trusted** at confidence `0.5` (two diagnostic observations). This one threshold is shared by the policy, the tutor's learner summary and the student's pages. A trusted state gets a level: `strong` at mastery ≥ 0.75, `developing` at ≥ 0.50, otherwise `weak`. An untrusted state is shown as "too early to tell" and never changes the starting help level.
+
+## What the student sees
+
+The dashboard response for a topic includes the student's projected states (forgetting applied, as for the tutor) and, per subtopic, the mean of its trusted skill estimates. In the browser:
+
+- **Progress** shows a skill level for each subtopic beside the average mark.
+- **Focus area** (Home, Practice and Progress) is the subtopic of the weakest trusted skill that is not yet strong. Until any skill is trusted, it falls back to the lowest average mark.
+- **Suggested next** offers a question whose parts assess that weakest skill, preferring a new question, otherwise an unfinished one.
+
+Question parts carry `outcomeCodes`: the same outcomes the Marker records evidence against, so a recommendation always practises the skill it names.
 
 Existing accounts can rebuild the active state from their append-only Marker history without a model call:
 
@@ -42,7 +70,7 @@ Existing accounts can rebuild the active state from their append-only Marker his
 .\.venv\Scripts\python.exe -m backend.scripts.rebuild_context_bkt_states --apply
 ```
 
-The first command is a read-only plan. Rebuilding updates current states only; it never invents retrospective predictions or audit transitions.
+The first command is a read-only plan. Rebuilding updates current states only; it never invents retrospective predictions or audit transitions. Run it once after a new active version is deployed (for example v1 → v2); until then, an existing account's outcome gains a v2 state lazily on its next marked attempt, and its pages show no level for outcomes without one.
 
 ## Where context comes from
 
@@ -84,7 +112,7 @@ L_observation = L_forgetting × S
                 L_forgetting × S + (1 - L_forgetting) × (1 - G)
 ```
 
-After a shown solution, `L_observation = L_forgetting`; the submitted correctness is retained for audit but deliberately not used as mastery proof.
+After a shown solution, `L_observation = L_forgetting`; the submitted correctness is retained for audit but deliberately not used as mastery proof. In v2, a repeat after-solution submission on the same question part uses `T = 0`.
 
 Finally apply contextual learning:
 
@@ -116,7 +144,7 @@ When contextual BKT first encounters a user/outcome with no v2 state, it replays
 
 ## Stored research data
 
-- `bkt_states`: latest mastery, evidence count and time per user, outcome and model version. The tutor reads only `bkt-context-time-v1`.
+- `bkt_states`: latest mastery, evidence count and time per user, outcome and model version. The tutor and the student's pages read only the active version, `bkt-context-time-v2`.
 - `bkt_updates`: audit trail for new contextual transitions, containing context, observed label, whether the label was used, elapsed time, forgetting stage and mastery stages. Replayed historical inputs remain in `learning_events`.
 - `learner_model_predictions`: pre-observation forecasts for independent attempts only.
 - `user_outcome_state`: legacy weighted projection retained only for evaluation.
@@ -145,4 +173,4 @@ Compare cold-start, follow-up and overall Brier score and log loss. Lower is bet
 - Sao Pedro, Baker and Gobert incorporate scaffolding and tutor context into BKT: [Incorporating Scaffolding and Tutor Context into Bayesian Knowledge Tracing](https://files.eric.ed.gov/fulltext/ED558215.pdf).
 - Qiu and colleagues evaluate time between opportunities in BKT: [Does Time Matter? Modeling the Effect of Time in Bayesian Knowledge Tracing](https://files.eric.ed.gov/fulltext/ED537453.pdf).
 
-Those studies justify context and forgetting; they do not prove that Math Mate's initial parameters improve predictions. The preserved [fair-start evaluation](evaluations/2026-11-27-context-bkt-fair-batch.md) found weighted mastery better on six synthetic independent forecasts. Future parameters must be fitted on training data and evaluated on different held-out students or future attempts.
+Those studies justify context and forgetting; they do not prove that Math Mate's initial parameters improve predictions. Future parameters must be fitted on training data and evaluated on different held-out students or future attempts.

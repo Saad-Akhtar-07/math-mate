@@ -159,12 +159,17 @@ def attempt_context(independent, solution_shown):
     return bkt.INDEPENDENT if independent else bkt.ASSISTED
 
 
+# Evidence weights are 1.0 independent, 0.5 assisted and 0.25 after a shown solution.
+AFTER_SOLUTION_WEIGHT_MAX = 0.375
+DIAGNOSTIC_WEIGHT_MIN = 0.5
+
+
 def context_from_weight(weight):
     """Recover the stable three-way context from append-only historical evidence."""
     value = float(weight)
     if value >= 0.75:
         return bkt.INDEPENDENT
-    if value <= 0.375:
+    if value <= AFTER_SOLUTION_WEIGHT_MAX:
         return bkt.AFTER_SOLUTION
     return bkt.ASSISTED
 
@@ -176,13 +181,22 @@ def elapsed_days(previous, current):
 
 
 def replay_context_history(rows):
-    """Build a contextual state from earlier immutable learning events."""
+    """Build a contextual state from earlier immutable learning events.
+
+    A shown solution teaches once per question part, exactly as in live updates.
+    """
     mastery_value = bkt.CONTEXT_BASELINE.initial_mastery
     count, last_evidence_at = 0, None
+    solution_parts = set()
     for row in rows:
+        context = context_from_weight(row['weight'])
+        part = row.get('question_part_id')
+        repeat = context == bkt.AFTER_SOLUTION and part is not None and part in solution_parts
+        if context == bkt.AFTER_SOLUTION and part is not None:
+            solution_parts.add(part)
         update = bkt.contextual_update(
-            mastery_value, float(row['score']) == 1.0, context_from_weight(row['weight']),
-            elapsed_days(last_evidence_at, row['created_at']))
+            mastery_value, float(row['score']) == 1.0, context,
+            elapsed_days(last_evidence_at, row['created_at']), solution_seen_before=repeat)
         mastery_value = update.mastery_after
         count += 1
         last_evidence_at = row['created_at']
@@ -219,7 +233,7 @@ def record_context_bkt(cursor, user_id, part_id, assessment_id, events, context_
     if not attempts:
         return
     codes = sorted({event.outcome_code for event in attempts})
-    current_rows, shadow_rows = pipeline_reads(cursor, [
+    reads = [
         ('''select outcome_code, created_at from math_mate.learning_events
             where user_id = %s and source_kind = 'assessment' and source_id = %s
                 and kind = 'attempt' and outcome_code = any(%s)''', (user_id, assessment_id, codes)),
@@ -227,14 +241,22 @@ def record_context_bkt(cursor, user_id, part_id, assessment_id, events, context_
             from math_mate.bkt_states
             where user_id = %s and model_version = %s and outcome_code = any(%s) for update''',
          (user_id, bkt.CONTEXT_MODEL_VERSION, codes)),
-    ])
+    ]
+    if context_name == bkt.AFTER_SOLUTION:
+        # Outcomes whose shown solution on this part has already been learned from.
+        reads.append(('''select distinct outcome_code from math_mate.learning_events
+            where user_id = %s and question_part_id = %s and kind = 'attempt' and weight <= %s
+                and outcome_code = any(%s) and not (source_kind = 'assessment' and source_id = %s)''',
+            (user_id, part_id, AFTER_SOLUTION_WEIGHT_MAX, codes, assessment_id)))
+    current_rows, shadow_rows, *seen_rows = pipeline_reads(cursor, reads)
     current_times = {row['outcome_code']: row['created_at'] for row in current_rows}
     shadow = {row['outcome_code']: row for row in shadow_rows}
+    solution_seen = {row['outcome_code'] for row in seen_rows[0]} if seen_rows else set()
 
     missing = [code for code in codes if code not in shadow]
     history = {code: [] for code in missing}
     if missing:
-        cursor.execute('''select outcome_code, score, weight, created_at
+        cursor.execute('''select outcome_code, question_part_id, score, weight, created_at
             from math_mate.learning_events
             where user_id = %s and kind = 'attempt' and outcome_code = any(%s)
                 and not (source_kind = 'assessment' and source_id = %s)
@@ -257,7 +279,8 @@ def record_context_bkt(cursor, user_id, part_id, assessment_id, events, context_
         current_at = current_times[code]
         days = elapsed_days(last_evidence_at, current_at)
         correct = float(event_by_code[code].score) == 1.0
-        update = bkt.contextual_update(mastery_before, correct, context_name, days)
+        update = bkt.contextual_update(mastery_before, correct, context_name, days,
+                                       solution_seen_before=code in solution_seen)
         if context_name == bkt.INDEPENDENT:
             weighted_prediction, weighted_count = weighted[code]
             prediction_rows.append((
@@ -347,26 +370,42 @@ def record_resolution(cursor, user_id, part_id, session_id):
     insert_events(cursor, user_id, part_id, 'tutor_session', session_id, resolution_evidence(observed))
 
 
-def tutor_profile(cursor, user_id, codes):
-    """Active contextual-BKT mastery plus misconception/help memory in one read.
+def skill_states_sql(condition):
+    """A scalar subquery: active BKT states (keyed by outcome) matching `condition` on alias s.
 
-    Forgetting is projected at read time without mutating stored state. Only
-    Marker attempt observations (independent or assisted, not a shown solution)
-    contribute to confidence in personalization.
+    Expects %(user)s and %(model)s parameters. `condition` must be a constant
+    SQL fragment, never user input.
     """
-    cursor.execute('''select
-        (select coalesce(jsonb_object_agg(outcome_code, jsonb_build_object(
-                'mastery', mastery, 'attempts', evidence_count,
-                'elapsed_days', greatest(0, extract(epoch from (now() - last_evidence_at)) / 86400))), '{}')
-            from math_mate.bkt_states
-            where user_id = %(user)s and model_version = %(model)s
-                and outcome_code = any(%(codes)s)) as states,
-        (select coalesce(jsonb_object_agg(outcome_code, observations), '{}') from (
-            select outcome_code, count(*) as observations from math_mate.learning_events
-            where user_id = %(user)s and kind = 'attempt' and weight >= 0.5
-                and outcome_code = any(%(codes)s)
-            group by outcome_code) diagnostic) as observation_counts,
-        (select coalesce(jsonb_object_agg(misconception_id, seen), '{}') from (
+    return f'''(select coalesce(jsonb_object_agg(s.outcome_code, jsonb_build_object(
+            'mastery', s.mastery, 'attempts', s.evidence_count,
+            'elapsed_days', greatest(0, extract(epoch from (now() - s.last_evidence_at)) / 86400),
+            'observations', (select count(*) from math_mate.learning_events e
+                where e.user_id = s.user_id and e.outcome_code = s.outcome_code
+                    and e.kind = 'attempt' and e.weight >= {DIAGNOSTIC_WEIGHT_MIN}))), '{{}}')
+        from math_mate.bkt_states s
+        where s.user_id = %(user)s and s.model_version = %(model)s and {condition})'''
+
+
+def project_skill_states(states):
+    """Turn stored states into what runtime readers may use, in place.
+
+    Forgetting is projected to now without mutating stored state. Confidence
+    counts only diagnostic Marker observations (independent or assisted), so
+    repeating a shown solution never makes an estimate look more certain.
+    """
+    for state in states.values():
+        current, _, _ = bkt.apply_forgetting(float(state['mastery']), float(state.pop('elapsed_days')))
+        state['mastery'] = round(current, 6)
+        state['confidence'] = bkt.evidence_confidence(state.pop('observations'))
+        state['level'] = bkt.skill_level(state['mastery'], state['confidence'])
+    return states
+
+
+def tutor_profile(cursor, user_id, codes):
+    """Active contextual-BKT mastery plus misconception/help memory in one read."""
+    cursor.execute(f'''select
+        {skill_states_sql('s.outcome_code = any(%(codes)s)')} as states,
+        (select coalesce(jsonb_object_agg(misconception_id, seen), '{{}}') from (
             select misconception_id, count(*) as seen from math_mate.learning_events
             where user_id = %(user)s and kind = 'misconception_observed'
             group by misconception_id) counts) as misconceptions_seen,
@@ -381,11 +420,7 @@ def tutor_profile(cursor, user_id, codes):
             where user_id = %(user)s and state <> 'active' order by updated_at desc limit 5) recent) as help_level''',
         {'user': user_id, 'codes': list(codes), 'model': bkt.CONTEXT_MODEL_VERSION})
     profile = cursor.fetchone()
-    counts = profile.pop('observation_counts')
-    for code, state in profile['states'].items():
-        current, _, _ = bkt.apply_forgetting(float(state['mastery']), float(state.pop('elapsed_days')))
-        state['mastery'] = round(current, 6)
-        state['confidence'] = bkt.evidence_confidence(counts.get(code, 0))
+    project_skill_states(profile['states'])
     return profile
 
 
@@ -406,10 +441,10 @@ def learner_card(profile, context):
     parts = []
     for code in context.candidate_outcomes:
         state = profile['states'].get(code)
-        if state and float(state['confidence']) >= 0.3:
-            value = float(state['mastery'])
-            label = 'strong' if value >= 0.75 else 'developing' if value >= 0.5 else 'weak'
-            parts.append(f'{known[code].text}: {label} ({state["attempts"]} attempts)')
+        # The same trust threshold as the policy: one answer is not enough to label a skill.
+        level = state and state['level']
+        if level:
+            parts.append(f'{known[code].text}: {level} ({state["attempts"]} attempts)')
         else:
             parts.append(f'{known[code].text}: not enough practice yet')
     lines = ['; '.join(parts[:3])] if parts else []

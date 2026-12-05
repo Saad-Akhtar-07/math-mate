@@ -112,7 +112,7 @@ export default function HomePage() {
   const ready = topic && !loading && !progress.loading
   const summary = summariseProgress(questions, progress.responses, progress.reviews)
   const current = ready ? continueQuestion(questions, progress.responses, progress.reviews) : null
-  const suggestions = ready ? suggestQuestions(topic, questions, progress.responses, progress.reviews, { exclude: current ? [current.question.id] : [] }) : []
+  const suggestions = ready ? suggestQuestions(topic, questions, progress.responses, progress.reviews, { exclude: current ? [current.question.id] : [], skills: progress.skills }) : []
   const isNew = ready && summary.tried === 0
 
   return <main className="db-page" id="main-content" tabIndex="-1">

@@ -53,7 +53,7 @@ def test_catalogue_omits_heavy_prompts_but_keeps_navigation_parts(monkeypatch):
         'difficulty': {'label': 'easy'}, 'topicCode': '2', 'subtopicCodes': ['2.5'],
         'paper': {'year': 2024}, 'prompt': [{'type': 'paragraph', 'content': 'large prompt'}],
         'capabilities': {'saveResponses': True}, 'uploadLimits': {'maxPages': 4},
-        'parts': [{'id': 'q1-a', 'label': '(a)', 'marks': 2, 'subtopicCode': '2.5',
+        'parts': [{'id': 'q1-a', 'label': '(a)', 'marks': 2, 'subtopicCode': '2.5', 'outcomeCodes': ['2.5.1'],
                    'prompt': [{'type': 'paragraph', 'content': 'part prompt'}]}],
     }], 'total_marks': 2}
     monkeypatch.setattr(questions, 'topic_questions', lambda _topic: full)
@@ -64,7 +64,7 @@ def test_catalogue_omits_heavy_prompts_but_keeps_navigation_parts(monkeypatch):
         questions.clear_content_cache()
     item = catalogue['questions'][0]
     assert 'prompt' not in item
-    assert item['parts'] == [{'id': 'q1-a', 'label': '(a)', 'marks': 2, 'subtopicCode': '2.5'}]
+    assert item['parts'] == [{'id': 'q1-a', 'label': '(a)', 'marks': 2, 'subtopicCode': '2.5', 'outcomeCodes': ['2.5.1']}]
     assert len(str(catalogue)) < len(str(full))
 
 

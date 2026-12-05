@@ -138,10 +138,47 @@ export function subtopicStats(topic, questions, responses, reviews) {
   })
 }
 
-/** The subtopic most in need of practice: the lowest average below 70% with at least two checked parts. */
+/** The subtopic with the lowest average mark below 70%, with at least two checked parts. */
 export function focusSubtopic(stats) {
   return stats.filter((item) => item.checked >= 2 && item.average !== null && item.average < 70)
     .sort((left, right) => left.average - right.average || right.checked - left.checked)[0] || null
+}
+
+// ---- Skill estimates ----
+// The backend's learner model (Bayesian Knowledge Tracing) estimates each syllabus
+// skill from every checked answer. It sends a level only once an estimate is trusted.
+
+export const SKILL_LEVELS = {
+  strong: { label: 'Strong', tone: 'good' },
+  developing: { label: 'Developing', tone: 'part' },
+  weak: { label: 'Needs work', tone: 'bad' },
+}
+
+/** A skill description short enough for a card or a table note. */
+export function shortSkill(text, max = 80) {
+  if (!text || text.length <= max) return text || ''
+  const cut = text.slice(0, max)
+  const space = cut.lastIndexOf(' ')
+  return `${cut.slice(0, space > max / 2 ? space : max).replace(/[\s,;:]+$/, '')}…`
+}
+
+/** Trusted skills that are not yet strong, weakest first. */
+export function skillsToWorkOn(skills = []) {
+  return skills.filter((skill) => skill.level && skill.level !== 'strong')
+    .sort((left, right) => left.mastery - right.mastery || left.code.localeCompare(right.code))
+}
+
+/**
+ * The subtopic most in need of practice. Once the learner model trusts an
+ * estimate, it is the subtopic of the weakest skill (returned as `skill`);
+ * until then, the lowest average mark.
+ */
+export function focusArea(stats, skills = []) {
+  for (const skill of skillsToWorkOn(skills)) {
+    const item = stats.find((entry) => entry.subtopic.code === skill.subtopic)
+    if (item) return { ...item, skill }
+  }
+  return focusSubtopic(stats)
 }
 
 // ---- What to do next ----
@@ -166,10 +203,11 @@ export function continueQuestion(questions, responses, reviews) {
 
 /**
  * Up to `limit` questions to try next, each with the reason it was chosen:
- * a question to try again, then the weakest subtopic, then a subtopic not yet tried,
- * then the next new question in subtopics already started.
+ * a question to try again, then one that practises the weakest skill (or, before the
+ * learner model is confident, the lowest-scoring subtopic), then a subtopic not yet
+ * tried, then the next new question in subtopics already started.
  */
-export function suggestQuestions(topic, questions, responses, reviews, { exclude = [], limit = 3 } = {}) {
+export function suggestQuestions(topic, questions, responses, reviews, { exclude = [], limit = 3, skills = [] } = {}) {
   const chosen = []
   const used = new Set(exclude)
   const add = (question, subtopic, kind, label, reason) => {
@@ -191,8 +229,20 @@ export function suggestQuestions(topic, questions, responses, reviews, { exclude
   }
 
   const stats = subtopicStats(topic, questions, responses, reviews)
-  const focus = focusSubtopic(stats)
-  if (focus) add(firstNew(focus.questions), focus.subtopic, 'focus', 'Focus area', `${focus.subtopic.title} is your lowest-scoring subtopic so far, at ${focus.average}%.`)
+  // A new question for the weakest skill if one is left, otherwise an unfinished one.
+  const practising = (code) => {
+    const own = questions.filter((question) => isMarkable(question) && question.parts.some((part) => part.outcomeCodes?.includes(code)))
+    return firstNew(own) || own.find((question) => !used.has(question.id) && statusOf(question).status !== 'done')
+  }
+  const weakest = skillsToWorkOn(skills).map((skill) => ({ skill, question: practising(skill.code) })).find((item) => item.question)
+  if (weakest) {
+    const { skill, question } = weakest
+    const subtopic = topic.subtopics.find((item) => item.code === skill.subtopic) || subtopicOf(question)
+    add(question, subtopic, 'focus', 'Focus area', `Practises your weakest skill so far: ${shortSkill(skill.text)}.`)
+  } else {
+    const focus = focusSubtopic(stats)
+    if (focus) add(firstNew(focus.questions), focus.subtopic, 'focus', 'Focus area', `${focus.subtopic.title} is your lowest-scoring subtopic so far, at ${focus.average}%.`)
+  }
 
   for (const item of stats.filter((entry) => entry.tried === 0 && entry.questions.length)) {
     add(firstNew(item.questions), item.subtopic, 'new', 'Something new', `You haven't tried ${item.subtopic.title} yet. This is a good first question.`)

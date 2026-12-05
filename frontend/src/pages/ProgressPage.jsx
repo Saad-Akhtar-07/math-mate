@@ -4,7 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import useLearnerProgress from '../hooks/useLearnerProgress.js'
 import { useAvailableTopics, useTopicQuestions } from '../hooks/useQuestionContent.js'
 import { workspacePath } from '../utils/paths.js'
-import { focusSubtopic, relativeDay, subtopicStats, summariseProgress } from '../utils/progress.js'
+import { focusArea, relativeDay, shortSkill, SKILL_LEVELS, subtopicStats, summariseProgress } from '../utils/progress.js'
 import { isFullMarks } from '../utils/workspace.js'
 import './Dashboard.css'
 import './Progress.css'
@@ -17,6 +17,18 @@ function resultChip(review) {
   if (review.outcome !== 'marked') return { tone: 'part', label: 'Not marked' }
   const tone = review.marks_awarded === review.marks_maximum ? 'good' : review.marks_awarded > 0 ? 'part' : 'bad'
   return { tone, label: `${review.marks_awarded} of ${review.marks_maximum}` }
+}
+
+// The learner model's estimate for a subtopic; it shows a level only once it is trusted.
+function SkillLevel({ estimate, checked }) {
+  // A subtopic can have marks before any of its own skills has an estimate.
+  if (!estimate?.level) return <span className="db-muted">{estimate || checked ? 'Too early to tell' : 'Not checked yet'}</span>
+  const { label, tone } = SKILL_LEVELS[estimate.level]
+  const percent = Math.round(estimate.mastery * 100)
+  return <span className="pg-skill">
+    <span className={`db-bar is-${tone}`} aria-hidden="true"><span style={{ width: `${percent}%` }} /></span>
+    <strong>{label}</strong><span className="sr-only">, estimated {percent}%</span>
+  </span>
 }
 
 export default function ProgressPage() {
@@ -35,7 +47,8 @@ export default function ProgressPage() {
 
   const summary = summariseProgress(questions, progress.responses, progress.reviews)
   const stats = topic ? subtopicStats(topic, questions, progress.responses, progress.reviews) : []
-  const focus = focusSubtopic(stats)
+  const focus = focusArea(stats, progress.skills)
+  const estimates = new Map(progress.subtopicSkills.map((item) => [item.code, item]))
   const partInfo = new Map(questions.flatMap((question) => question.parts.map((part) => [part.id, { question, part }])))
   const independentFull = (partIds) => partIds.filter((id) => {
     const review = progress.reviews.get(id)
@@ -95,24 +108,27 @@ export default function ProgressPage() {
 
         <section className="pg-table-card" aria-labelledby="by-subtopic">
           <div className="pg-table-head">
-            <h2 id="by-subtopic" className="db-section-title">By subtopic</h2>
+            <div>
+              <h2 id="by-subtopic" className="db-section-title">By subtopic</h2>
+              <p className="pg-table-note">Skill level is estimated from all your checked answers. It firms up with practice, and work done with help counts for less.</p>
+            </div>
             <span className="db-muted">Lowest score first</span>
           </div>
           <div className="pg-table-scroll">
             <table className="pg-table">
               <thead><tr>
                 <th scope="col">Subtopic</th><th scope="col">Tried</th><th scope="col">Average score</th>
-                <th scope="col">Full marks without help</th><th scope="col">Last practised</th><th scope="col"><span className="sr-only">Action</span></th>
+                <th scope="col">Skill level</th><th scope="col">Last practised</th><th scope="col"><span className="sr-only">Action</span></th>
               </tr></thead>
               <tbody>{tried.map((item) => {
                 const isFocus = focus?.subtopic.code === item.subtopic.code
-                const partIds = item.questions.flatMap((question) => question.parts.map((part) => part.id))
                 return <tr key={item.subtopic.code} className={isFocus ? 'is-focus' : undefined}>
-                  <td><span className="pg-subtopic"><span className="pg-code">{item.subtopic.code}</span><strong>{item.subtopic.title}</strong>{isFocus && <span className="db-focus">Focus area</span>}</span></td>
+                  <td><span className="pg-subtopic"><span className="pg-code">{item.subtopic.code}</span><strong>{item.subtopic.title}</strong>{isFocus && <span className="db-focus">Focus area</span>}
+                    {isFocus && focus.skill && <span className="pg-skill-note">Weakest skill: {shortSkill(focus.skill.text)}</span>}</span></td>
                   <td>{item.tried}</td>
                   <td>{item.average === null ? <span className="db-muted">Not checked yet</span>
                     : <span className="pg-score"><span className="db-bar" aria-hidden="true"><span style={{ width: `${item.average}%` }} /></span><strong>{item.average}%</strong></span>}</td>
-                  <td>{helpKnown ? `${independentFull(partIds)} of ${item.checked}` : '–'}</td>
+                  <td><SkillLevel estimate={estimates.get(item.subtopic.code)} checked={item.checked > 0} /></td>
                   <td className="pg-when">{relativeDay(item.lastActivity)}</td>
                   <td className="pg-action"><Link className={isFocus ? 'db-button pg-practise' : 'db-button is-quiet pg-practise'} to={`/topic/${topic.number}/${item.subtopic.code}`}>Practise<span className="sr-only"> {item.subtopic.title}</span></Link></td>
                 </tr>

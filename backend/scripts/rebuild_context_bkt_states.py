@@ -16,7 +16,7 @@ from ..app.tutoring import bkt
 
 def rebuild(apply=False):
     with connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
-        cursor.execute('''select user_id, outcome_code, score, weight, created_at
+        cursor.execute('''select user_id, outcome_code, question_part_id, score, weight, created_at
             from math_mate.learning_events where kind = 'attempt'
             order by user_id, outcome_code, created_at, id''')
         histories = {}

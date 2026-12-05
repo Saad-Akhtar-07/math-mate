@@ -174,7 +174,7 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
       <text class="lab pen" x="833" y="168">1 call</text>
     </svg>
     </div>
-    <figcaption>Students verify their email and sign in through Supabase before the backend accepts private work. The question bank sends a small reusable list first and only the opened question in full; dashboards receive one compact progress view instead of whole answer histories. While a student types, browser recovery changes are grouped briefly, and history views read only the newest useful records. Photos are made smaller before transfer and wait in a short processing queue. Everything is saved in the one Supabase database. Only the Marker and the Tutor use AI, and both have to pass the budget guard first.</figcaption>
+    <figcaption>Students verify their email and sign in through Supabase before the backend accepts private work. The question bank sends a small reusable list first and only the opened question in full; dashboards receive one compact progress view, including the student's skill estimates, instead of whole answer histories. While a student types, browser recovery changes are grouped briefly, and history views read only the newest useful records. Photos are made smaller before transfer and wait in a short processing queue. Everything is saved in the one Supabase database. Only the Marker and the Tutor use AI, and both have to pass the budget guard first.</figcaption>
   </figure>
 </section>
 
@@ -314,52 +314,57 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
   <h2>What the backend remembers about a student</h2>
   <figure>
     <div class="scroll">
-    <svg class="dg" viewBox="0 0 900 300" role="img" aria-label="Student memory is updated when Check my work is marked. The tutor reads the active context-time BKT skill memory, which distinguishes independent attempts, assisted attempts, shown solutions and long time gaps. Weighted mastery and standard BKT remain evaluation baselines, while the teaching policy safely converts active mastery into a help level.">
+    <svg class="dg" viewBox="0 0 900 340" role="img" aria-label="Student memory is updated when Check my work is marked and when a part is finally solved. The active BKT skill memory distinguishes work done alone, after hints and after a shown solution, and fades with long gaps. The tutor reads it to choose where help starts. The student's own pages read the same estimates to show skill levels, the focus area and the next suggested question. The Marker never reads memory.">
       <defs>
         <marker id="a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" class="ah"/></marker>
       </defs>
-      <rect class="box" x="20" y="20" width="230" height="60" rx="8"/>
-      <text class="t" x="135" y="46" text-anchor="middle">A check is marked</text>
-      <text x="135" y="66" text-anchor="middle">after every attempt</text>
-      <rect class="box" x="20" y="130" width="230" height="60" rx="8"/>
-      <text class="t" x="135" y="156" text-anchor="middle">A part is finally solved</text>
-      <text x="135" y="176" text-anchor="middle">full marks after tutoring</text>
-      <rect class="box mem" x="340" y="65" width="220" height="80" rx="10"/>
-      <text class="t" x="450" y="98" text-anchor="middle">Student memory</text>
-      <text x="450" y="118" text-anchor="middle">all topics, named mistakes,</text>
-      <text x="450" y="134" text-anchor="middle">help usually needed</text>
-      <rect class="box ai" x="650" y="20" width="230" height="60" rx="8"/>
-      <text class="t" x="765" y="46" text-anchor="middle">Tutor</text>
-      <text x="765" y="66" text-anchor="middle">at every message</text>
-      <rect class="box ghost" x="650" y="130" width="230" height="60" rx="8"/>
-      <text class="t" x="765" y="156" text-anchor="middle">Marker</text>
-      <text x="765" y="176" text-anchor="middle">marks only the work itself</text>
-      <path class="ln" d="M250 50L338 86" marker-end="url(#a4)"/>
-      <text class="lab" x="282" y="52">adds evidence</text>
-      <path class="ln" d="M250 160L338 126" marker-end="url(#a4)"/>
-      <text class="lab" x="262" y="172">mistakes fixed, help used</text>
-      <path class="ln" d="M560 86L648 50" marker-end="url(#a4)"/>
-      <text class="lab" x="608" y="56" text-anchor="middle">reads it</text>
-      <path class="ln pen dash" d="M560 126L648 160"/>
-      <text class="lab pen" x="604" y="172" text-anchor="middle">never reads it</text>
-      <rect class="box mem" x="340" y="205" width="220" height="80" rx="8"/>
-      <text class="t" x="450" y="229" text-anchor="middle">Active BKT memory</text>
-      <text x="450" y="249" text-anchor="middle">attempts + help context</text>
-      <text x="450" y="267" text-anchor="middle">time-aware mastery</text>
-      <path class="ln" d="M135 80V245H338" marker-end="url(#a4)"/>
-      <text class="lab" x="235" y="238" text-anchor="middle">all marked contexts</text>
-      <path class="ln" d="M560 245H765V192" marker-end="url(#a4)"/>
-      <text class="lab" x="662" y="238" text-anchor="middle">guides starting help</text>
+      <rect class="box" x="20" y="30" width="200" height="60" rx="8"/>
+      <text class="t" x="120" y="56" text-anchor="middle">A part is finally solved</text>
+      <text x="120" y="76" text-anchor="middle">full marks after tutoring</text>
+      <rect class="box" x="20" y="220" width="200" height="60" rx="8"/>
+      <text class="t" x="120" y="246" text-anchor="middle">A check is marked</text>
+      <text x="120" y="266" text-anchor="middle">after every attempt</text>
+      <rect class="box mem" x="330" y="30" width="220" height="80" rx="10"/>
+      <text class="t" x="440" y="62" text-anchor="middle">Student memory</text>
+      <text x="440" y="82" text-anchor="middle">named mistakes,</text>
+      <text x="440" y="98" text-anchor="middle">help usually needed</text>
+      <rect class="box mem" x="330" y="210" width="220" height="80" rx="10"/>
+      <text class="t" x="440" y="236" text-anchor="middle">Active BKT memory</text>
+      <text x="440" y="256" text-anchor="middle">one estimate per skill</text>
+      <text x="440" y="274" text-anchor="middle">help-aware, fades with time</text>
+      <rect class="box ai" x="660" y="20" width="220" height="60" rx="8"/>
+      <text class="t" x="770" y="46" text-anchor="middle">Tutor</text>
+      <text x="770" y="66" text-anchor="middle">at every message</text>
+      <rect class="box" x="660" y="140" width="220" height="60" rx="8"/>
+      <text class="t" x="770" y="166" text-anchor="middle">Student's pages</text>
+      <text x="770" y="186" text-anchor="middle">skill levels, focus, next question</text>
+      <rect class="box ghost" x="660" y="260" width="220" height="60" rx="8"/>
+      <text class="t" x="770" y="286" text-anchor="middle">Marker</text>
+      <text x="770" y="306" text-anchor="middle">marks only the work itself</text>
+      <path class="ln" d="M220 60H328" marker-end="url(#a4)"/>
+      <text class="lab" x="274" y="52" text-anchor="middle">fixes, help used</text>
+      <path class="ln" d="M220 236L328 100" marker-end="url(#a4)"/>
+      <text class="lab" x="282" y="150" text-anchor="end">adds evidence</text>
+      <path class="ln" d="M220 250H328" marker-end="url(#a4)"/>
+      <text class="lab" x="274" y="242" text-anchor="middle">every context</text>
+      <path class="ln" d="M550 60L658 48" marker-end="url(#a4)"/>
+      <text class="lab" x="604" y="44" text-anchor="middle">reads it</text>
+      <path class="ln" d="M550 222L658 74" marker-end="url(#a4)"/>
+      <text class="lab" x="612" y="128" text-anchor="end">starting help</text>
+      <path class="ln" d="M550 245L658 180" marker-end="url(#a4)"/>
+      <text class="lab" x="606" y="226">skill levels</text>
+      <path class="ln pen dash" d="M550 270L658 290"/>
+      <text class="lab pen" x="604" y="304" text-anchor="middle">never reads it</text>
     </svg>
     </div>
-    <figcaption>The active learner model is context-time BKT. Every new student starts without a skill row; the first marked attempt begins from the versioned 50% prior, and later attempts update that student's state. The model distinguishes work done alone, after help and after a shown solution. It treats copied correctness as no proof, allows explanations to create learning, and reduces stale mastery across the documented time buckets. The Socratic policy reads mastery only after enough diagnostic observations, then safely chooses a starting help level. Marker never reads history, Listener only interprets the current message, and Composer still writes only the move selected by the policy.</figcaption>
+    <figcaption>The active learner model is context-time BKT. Every new student starts without a skill row; the first marked attempt begins from the versioned 50% prior, and later attempts update that student's state. The model distinguishes work done alone, after help and after a shown solution. It treats copied correctness as no proof; a shown solution teaches only a little, and only once per question. Stale mastery fades across the documented time buckets. Every reader trusts an estimate only after two real answers: the Socratic policy then chooses a starting help level, and the student's pages show a skill level, mark the weakest skill as the focus area and suggest a question that practises it. Marker never reads history, Listener only interprets the current message, and Composer still writes only the move selected by the policy.</figcaption>
   </figure>
   <div class="two">
     <div class="card">
       <span class="tag">Example: one student's memory</span>
-      <div class="skill"><span>Solving linear equations</span><span class="meta">72% · strong · 5 attempts</span><div class="bar"><i style="width:72%"></i></div></div>
+      <div class="skill"><span>Solving linear equations</span><span class="meta">82% · strong · 5 attempts</span><div class="bar"><i style="width:82%"></i></div></div>
       <div class="skill"><span>Expanding brackets</span><span class="meta">41% · weak · 3 attempts</span><div class="bar"><i style="width:41%"></i></div></div>
-      <div class="skill"><span>Factorising</span><span class="meta">not enough practice yet</span><div class="bar faint"><i style="width:50%"></i></div></div>
+      <div class="skill"><span>Factorising</span><span class="meta">too early to tell · 1 attempt</span><div class="bar faint"><i style="width:50%"></i></div></div>
       <div class="memnote">
         <span><b>Repeated mistake:</b> changes the side of a term without changing its sign (seen 3 times)</span>
         <span><b>Help usually needed:</b> up to level 2 of 5 on recent questions</span>
@@ -368,12 +373,13 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
     <div class="card">
       <span class="tag">How the numbers work</span>
       <ul class="rules">
-        <li>Each marked check adds evidence to every skill in that question.</li>
-        <li>Work done alone counts fully. Work done after hints counts half, and after a full solution a quarter.</li>
-        <li>Old evidence slowly fades, losing half its weight every 30 days.</li>
-        <li>With only a few attempts, a skill stays near the student's average for that topic and is marked as unsure.</li>
+        <li>Each marked check updates every skill the question assesses. Full marks counts as right; anything less counts as not yet.</li>
+        <li>A right answer done alone is strong evidence. After hints it is weaker evidence. After a full solution it is no evidence; the solution teaches a little, once per question.</li>
+        <li>A skill not practised for more than two weeks slowly fades.</li>
+        <li>A skill needs two real answers before it gets a level. Until then the tutor and the student both see "too early to tell".</li>
         <li>The tutor gets a 4-line summary like the card on the left. It uses it to choose where help starts and how to word it.</li>
-        <li>Context-time BKT is the active skill memory. Standard BKT and the old weighted formula remain evaluation baselines and cannot directly choose a teaching move.</li>
+        <li>The student sees the same levels on Progress. The weakest one becomes the focus area, and Home suggests a question that practises it.</li>
+        <li>Standard BKT and the old weighted formula remain evaluation baselines and cannot choose a teaching move.</li>
       </ul>
     </div>
   </div>
@@ -422,10 +428,12 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
   <span class="eyebrow">What changed</span>
   <h2>Backend updates</h2>
   <ol class="changes">
+    <li><time datetime="2026-12-05">5 Dec 2026</time><div><h3>Students now see their skill memory</h3>
+      <p>BKT moved to a second version: a shown solution now teaches only a little and only once per question, so copying it again cannot make a weak skill look strong. The tutor's summary now waits for the same two real answers as the help-level choice. The student's pages read the same skill memory: Progress shows a level for each subtopic, the weakest trusted skill becomes the focus area, and Home suggests a question that practises it. Until the memory is confident, the focus area still comes from marks.</p></div></li>
     <li><time datetime="2026-11-30">30 Nov 2026</time><div><h3>Marking moved to a durable worker queue</h3>
       <p>Check my work now saves a job and responds immediately. A separate Marker worker claims it safely, while the student's page checks only that job and polls faster once marking begins. The authoritative mark is committed and shown before slower learner-memory projections; the same worker finalizes BKT and tutor state idempotently, and an immediate tutor message waits for that barrier. Duplicate delivery or finalization retries cannot repeat the AI call or evidence.</p></div></li>
     <li><time datetime="2026-11-27">27 Nov 2026</time><div><h3>Context-time BKT became the active learner model</h3>
-      <p>New students now begin each skill from the versioned BKT prior and build a personal state only through validated Marker attempts. The tutor reads time-adjusted BKT mastery and diagnostic confidence instead of weighted mastery. The ordered Socratic policy remains between Listener and Composer because mastery estimation cannot safely choose or write a teaching move by itself. Weighted mastery and standard BKT remain evaluation-only baselines, and the earlier fair-start experiment is preserved.</p></div></li>
+      <p>New students now begin each skill from the versioned BKT prior and build a personal state only through validated Marker attempts. The tutor reads time-adjusted BKT mastery and diagnostic confidence instead of weighted mastery. The ordered Socratic policy remains between Listener and Composer because mastery estimation cannot safely choose or write a teaching move by itself. Weighted mastery and standard BKT remain evaluation-only baselines.</p></div></li>
     <li><time datetime="2026-11-27">27 Nov 2026</time><div><h3>BKT now understands tutoring context and long gaps</h3>
       <p>The first evolved shadow model distinguishes independent work, assisted work and work after a full solution. Correctness after a shown solution is not treated as proof, although the explanation can still create a learning transition. Four elapsed-time buckets model forgetting, earlier stored evidence is replayed before the first new forecast, and an audit trail records every new transition. Only future independent work scores the model, while the live tutor continues using the unchanged weighted memory.</p></div></li>
     <li><time datetime="2026-11-27">27 Nov 2026</time><div><h3>BKT evaluation began safely in shadow mode</h3>

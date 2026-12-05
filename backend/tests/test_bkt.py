@@ -4,7 +4,9 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from backend.app.services.learning import context_from_weight, replay_context_history
+from backend.app.services.learning import (
+    context_from_weight, learner_card, project_skill_states, replay_context_history,
+)
 from backend.app.tutoring.bkt import (
     AFTER_SOLUTION,
     ASSISTED,
@@ -19,6 +21,7 @@ from backend.app.tutoring.bkt import (
     evidence_confidence,
     forgetting,
     probability_correct,
+    skill_level,
     update,
 )
 
@@ -116,3 +119,70 @@ def test_runtime_confidence_requires_repeated_diagnostic_observations():
     assert evidence_confidence(1) == 0.333
     assert evidence_confidence(2) == 0.5
     assert evidence_confidence(6) == 0.75
+
+
+def test_a_shown_solution_teaches_only_a_little():
+    result = contextual_update(0.5, True, AFTER_SOLUTION)
+    assert result.mastery_after == pytest.approx(0.5 + 0.5 * 0.05)
+
+
+def test_resubmitting_the_same_shown_solution_adds_no_learning():
+    first = contextual_update(0.3, True, AFTER_SOLUTION)
+    repeat = contextual_update(first.mastery_after, True, AFTER_SOLUTION, solution_seen_before=True)
+    assert repeat.mastery_after == pytest.approx(first.mastery_after)
+    assert not repeat.observation_used
+    # The flag only concerns shown solutions; real attempts still learn normally.
+    independent = contextual_update(0.3, True, INDEPENDENT, solution_seen_before=True)
+    assert independent.mastery_after == contextual_update(0.3, True, INDEPENDENT).mastery_after
+
+
+def test_copying_a_shown_solution_cannot_make_a_weak_skill_look_strong():
+    started = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    wrong = [{'score': 0, 'weight': 1, 'created_at': started, 'question_part_id': 'q1-a'}] * 2
+    copies = [{'score': 1, 'weight': 0.25, 'created_at': started, 'question_part_id': 'q1-a'}] * 4
+    mastery, count, _ = replay_context_history([*wrong, *copies])
+    two_wrong, _, _ = replay_context_history(wrong)
+    assert count == 6
+    # Only the first copy teaches (0.05 of the gap); v1 reached 0.72 here.
+    assert mastery == pytest.approx(two_wrong + (1 - two_wrong) * 0.05)
+    assert mastery < 0.2
+
+
+def test_shown_solutions_on_different_parts_each_teach_once():
+    started = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    rows = [{'score': 1, 'weight': 0.25, 'created_at': started, 'question_part_id': part} for part in ('a', 'b', 'a')]
+    mastery, _, _ = replay_context_history(rows)
+    expected = CONTEXT_BASELINE.initial_mastery
+    for _ in range(2):
+        expected += (1 - expected) * 0.05
+    assert mastery == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(('mastery', 'confidence', 'level'), [
+    (0.9, 0.333, None), (0.9, 0.5, 'strong'), (0.75, 0.5, 'strong'),
+    (0.6, 0.5, 'developing'), (0.49, 0.75, 'weak'), (None, 1.0, None),
+])
+def test_skill_levels_wait_for_trusted_evidence(mastery, confidence, level):
+    assert skill_level(mastery, confidence) == level
+
+
+def test_projected_states_count_only_diagnostic_observations():
+    states = project_skill_states({
+        'a': {'mastery': 0.8, 'attempts': 3, 'elapsed_days': 61, 'observations': 1},
+        'b': {'mastery': 0.4, 'attempts': 2, 'elapsed_days': 0, 'observations': 2},
+    })
+    assert states['a'] == {'mastery': pytest.approx(0.72), 'attempts': 3, 'confidence': 0.333, 'level': None}
+    assert states['b'] == {'mastery': 0.4, 'attempts': 2, 'confidence': 0.5, 'level': 'weak'}
+
+
+def test_learner_card_uses_the_policy_trust_threshold():
+    class Context:
+        candidate_outcomes = ('2.5.1', '2.5.2')
+    profile = {'recurring': [], 'help_level': None, 'states': project_skill_states({
+        '2.5.1': {'mastery': 0.836, 'attempts': 1, 'elapsed_days': 0, 'observations': 1},
+        '2.5.2': {'mastery': 0.3, 'attempts': 2, 'elapsed_days': 0, 'observations': 2},
+    })}
+    card = learner_card(profile, Context())
+    # One correct answer is not yet "strong"; two observations are trusted.
+    assert ': not enough practice yet' in card.split(';')[0]
+    assert card.split(';')[1].endswith(': weak (2 attempts)')
