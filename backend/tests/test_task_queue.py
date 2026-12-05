@@ -81,3 +81,64 @@ def test_worker_retries_only_memory_finalization_after_the_mark_is_saved(monkeyp
         assessment_tasks.mark_assessment.run(str(assessment_id))
 
     assert retried == [{'countdown': 5, 'max_retries': 5}]
+
+
+def test_broker_calls_are_bounded_so_a_hung_redis_cannot_hang_a_submission():
+    from backend.app.celery_app import celery_app
+    options = celery_app.conf.broker_transport_options
+    assert 0 < options['socket_connect_timeout'] <= 5
+    # Above Kombu's 1 s BRPOP poll, so idle workers do not time out.
+    assert 1 < options['socket_timeout'] <= 5
+    assert celery_app.conf.broker_connection_timeout <= 5
+
+
+def test_queued_jobs_wait_longer_than_claimed_jobs_only_with_a_durable_queue(monkeypatch):
+    from backend.app.services import assessments
+    monkeypatch.setenv('MATH_MATE_ASSESSMENT_EXECUTION', 'inline')
+    assert assessments.queue_timeout_seconds() == assessments.PROCESSING_TIMEOUT_SECONDS
+    monkeypatch.setenv('MATH_MATE_ASSESSMENT_EXECUTION', 'celery')
+    monkeypatch.delenv('MATH_MATE_ASSESSMENT_QUEUE_TIMEOUT_SECONDS', raising=False)
+    assert assessments.queue_timeout_seconds() == 600
+    monkeypatch.setenv('MATH_MATE_ASSESSMENT_QUEUE_TIMEOUT_SECONDS', '30')
+    assert assessments.queue_timeout_seconds() == assessments.PROCESSING_TIMEOUT_SECONDS
+    sql = assessments.stale_condition('a')
+    assert "a.status = 'processing'" in sql and "a.status = 'pending'" in sql
+
+
+def test_a_visual_job_that_never_reached_the_model_can_be_retried():
+    from backend.app.services.assessments import can_retry
+    assert can_retry('failed', 0, 'interrupted', True)
+    assert can_retry('failed', 1, 'queue_unavailable', True)
+    assert not can_retry('failed', 1, 'interrupted', True)
+    assert can_retry('failed', 1, 'interrupted', False)
+    assert not can_retry('failed', 2, 'interrupted', False)
+    assert not can_retry('completed', 0, None, False)
+
+
+def test_saving_a_paid_mark_retries_a_dropped_database_connection(monkeypatch):
+    import psycopg
+    from backend.app.services import assessments
+    calls = []
+    def flaky(*_args):
+        calls.append(1)
+        if len(calls) < 3:
+            raise psycopg.OperationalError('connection lost')
+        return {'id': 'saved'}
+    monkeypatch.setattr(assessments, 'store_result', flaky)
+    monkeypatch.setattr(assessments.time, 'sleep', lambda _seconds: None)
+    assert assessments._store_durably({'id': uuid4()}, None, None) == {'id': 'saved'}
+    assert len(calls) == 3
+
+
+def test_saving_a_paid_mark_gives_up_after_bounded_attempts(monkeypatch):
+    import psycopg
+    from backend.app.services import assessments
+    calls = []
+    def down(*_args):
+        calls.append(1)
+        raise psycopg.OperationalError('database down')
+    monkeypatch.setattr(assessments, 'store_result', down)
+    monkeypatch.setattr(assessments.time, 'sleep', lambda _seconds: None)
+    with pytest.raises(psycopg.OperationalError):
+        assessments._store_durably({'id': uuid4()}, None, None)
+    assert len(calls) == assessments.STORE_ATTEMPTS

@@ -428,6 +428,8 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
   <span class="eyebrow">What changed</span>
   <h2>Backend updates</h2>
   <ol class="changes">
+    <li><time datetime="2026-12-05">5 Dec 2026</time><div><h3>Marking keeps up with a whole class</h3>
+      <p>The Marker worker now checks up to eight students' work at the same time instead of two, so a class that submits together no longer waits in a long line. Work still waiting in the queue is no longer reported as failed after three minutes; it gets ten, and a job reported as interrupted is never marked later behind the student's back. If the queue stops answering, Check my work says so within seconds instead of hanging. The mark is saved with one database trip instead of three, and a brief database drop while saving it is retried rather than wasting the AI answer.</p></div></li>
     <li><time datetime="2026-12-05">5 Dec 2026</time><div><h3>Students now see their skill memory</h3>
       <p>BKT moved to a second version: a shown solution now teaches only a little and only once per question, so copying it again cannot make a weak skill look strong. The tutor's summary now waits for the same two real answers as the help-level choice. The student's pages read the same skill memory: Progress shows a level for each subtopic, the weakest trusted skill becomes the focus area, and Home suggests a question that practises it. Until the memory is confident, the focus area still comes from marks.</p></div></li>
     <li><time datetime="2026-11-30">30 Nov 2026</time><div><h3>Marking moved to a durable worker queue</h3>

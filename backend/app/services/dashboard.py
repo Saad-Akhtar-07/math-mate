@@ -6,6 +6,7 @@ from ..ai.types import user_message
 from ..db.connection import connect
 from ..tutoring import bkt, catalogue
 from . import learning
+from .assessments import stale_condition
 
 
 def _review(row):
@@ -72,7 +73,7 @@ def subtopic_skills(rows):
 def progress(owner, topic_number):
     """Latest state per part, a short recent-attempt window and skill estimates, without answer bodies."""
     with connect(autocommit=True) as connection, connection.cursor(row_factory=dict_row) as cursor:
-        cursor.execute('''with response_rows as (
+        cursor.execute(f'''with response_rows as (
                 select r.question_part_id, r.created_at, r.updated_at,
                     (length(btrim(r.typed_work)) > 0 or r.visual_answer is not null
                         or exists(select 1 from math_mate.response_attachments a
@@ -86,11 +87,9 @@ def progress(owner, topic_number):
                 where r.user_id = %(owner)s and q.topic_code = %(topic)s),
             ranked as (
                 select a.id,
-                    case when a.status in ('pending', 'processing')
-                            and a.updated_at < now() - interval '3 minutes' then 'failed' else a.status end as status,
+                    case when {stale_condition('a')} then 'failed' else a.status end as status,
                     a.run_count, a.independent, a.marks_awarded, a.marks_maximum, a.feedback,
-                    case when a.status in ('pending', 'processing')
-                            and a.updated_at < now() - interval '3 minutes' then 'interrupted' else a.error_code end as error_code,
+                    case when {stale_condition('a')} then 'interrupted' else a.error_code end as error_code,
                     a.created_at, a.result ->> 'status' as outcome,
                     r.question_part_id,
                     dense_rank() over (partition by s.response_id order by s.response_revision) as attempt_number,

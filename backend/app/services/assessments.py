@@ -10,8 +10,10 @@ database transaction commits.
 """
 
 import logging
+import os
 import time
 
+import psycopg
 from billiard.exceptions import SoftTimeLimitExceeded
 from fastapi import HTTPException
 from psycopg.rows import dict_row
@@ -28,8 +30,41 @@ from ..tutoring.schemas import MarkerOutput
 from ..tutoring.visual_evidence import build as build_visual_evidence
 from . import learning, responses, tutoring
 from .storage import Storage, StorageError
+from .task_queue import execution_mode
 
 logger = logging.getLogger(__name__)
+
+# A claimed job that outlives the worker's hard time limit was lost with its worker.
+PROCESSING_TIMEOUT_SECONDS = 180
+# Saving the mark follows a paid model call, so a brief database outage is
+# retried in place instead of discarding the result.
+STORE_ATTEMPTS = 3
+
+
+def queue_timeout_seconds():
+    """How long an unclaimed job may wait before it is shown as interrupted.
+
+    Inline jobs start immediately, so only a server restart leaves them pending.
+    A Celery job can legitimately wait behind a classroom-sized burst, and the
+    durable Redis queue still holds it, so it gets longer before being given up.
+    """
+    if execution_mode() != 'celery':
+        return PROCESSING_TIMEOUT_SECONDS
+    return max(PROCESSING_TIMEOUT_SECONDS, int(os.getenv('MATH_MATE_ASSESSMENT_QUEUE_TIMEOUT_SECONDS', '600')))
+
+
+def stale_condition(alias='a'):
+    """SQL for a job that can no longer finish by itself (lost worker or lost queue message)."""
+    return (f"(({alias}.status = 'processing' and {alias}.updated_at < now() - "
+            f"make_interval(secs => {PROCESSING_TIMEOUT_SECONDS})) or ({alias}.status = 'pending' "
+            f"and {alias}.updated_at < now() - make_interval(secs => {int(queue_timeout_seconds())})))")
+
+
+def can_retry(status, run_count, error_code, visual):
+    # A visual answer gets one image call, but a job that never reached the
+    # model (run_count 0) or never reached the queue has spent nothing yet.
+    return status == 'failed' and run_count < 2 and (
+        error_code == 'queue_unavailable' or run_count == 0 or not visual)
 
 
 def model_name():
@@ -52,17 +87,15 @@ def serialize(row, part_id, attempt_number):
         # Attempts marked before the review existed have none; the page shows only what was read.
         'review': result.get('review') if outcome == 'marked' else None,
         'error_message': user_message(row['error_code']) if status == 'failed' else None,
-        'can_retry': status == 'failed' and row['run_count'] < 2 and (
-            row.get('error_code') == 'queue_unavailable' or not row.get('visual_submission', False)
-        ),
+        'can_retry': can_retry(status, row['run_count'], row.get('error_code'), row.get('visual_submission', False)),
         'created_at': row['created_at'],
     }
 
 
 def sweep_stale(cursor):
     # A server restart can stop a background job; surface it as retryable instead of pending forever.
-    cursor.execute('''update math_mate.assessments set status = 'failed', error_code = 'interrupted', updated_at = now()
-        where status in ('pending', 'processing') and updated_at < now() - interval '3 minutes' ''')
+    cursor.execute(f'''update math_mate.assessments a set status = 'failed', error_code = 'interrupted', updated_at = now()
+        where a.status in ('pending', 'processing') and {stale_condition('a')}''')
 
 
 def _existing(cursor, submission):
@@ -71,9 +104,7 @@ def _existing(cursor, submission):
     cursor.execute('''select * from math_mate.assessments where submission_id = %s and pipeline_version = %s
         for update''', (submission['id'], pipeline_version()))
     row = cursor.fetchone()
-    if row['status'] == 'failed' and row['run_count'] < 2 and (
-        row.get('error_code') == 'queue_unavailable' or not submission.get('visual_answer')
-    ):
+    if can_retry(row['status'], row['run_count'], row.get('error_code'), bool(submission.get('visual_answer'))):
         cursor.execute('''update math_mate.assessments set status = 'pending', error_code = null, updated_at = now()
             where id = %s returning *''', (row['id'],))
         row = cursor.fetchone()
@@ -167,7 +198,8 @@ def run_assessment(assessment_id):
         # Claim the job and load the work and its pages in one statement.
         cursor.execute('''with claimed as (update math_mate.assessments set status = 'processing',
                 run_count = run_count + 1, started_at = now(), updated_at = now()
-                where id = %s and status = 'pending' returning *)
+                where id = %(id)s and status = 'pending'
+                    and updated_at >= now() - make_interval(secs => %(queue_timeout)s) returning *)
             select c.*, s.typed_work, s.visual_answer, r.user_id, r.question_part_id, q.question_data,
                 coalesce((select jsonb_agg(jsonb_build_object('bucket', f.bucket, 'object_key', f.object_key,
                         'role', a.role, 'visual_source', a.visual_source, 'filename', a.original_filename)
@@ -178,7 +210,8 @@ def run_assessment(assessment_id):
             join math_mate.response_submissions s on s.id = c.submission_id
             join math_mate.student_responses r on r.id = s.response_id
             join math_mate.question_parts p on p.id = r.question_part_id
-            join math_mate.questions q on q.id = p.question_id''', (assessment_id,))
+            join math_mate.questions q on q.id = p.question_id''',
+            {'id': assessment_id, 'queue_timeout': queue_timeout_seconds()})
         work = cursor.fetchone()
     claim_finished = time.monotonic()
     if not work:
@@ -210,7 +243,23 @@ def run_assessment(assessment_id):
         logger.exception('Assessment job failed')
         return fail_assessment(assessment_id, 'internal')
     marking_finished = time.monotonic()
-    stored = store_result(work, context, mark_result)
+    try:
+        stored = _store_durably(work, context, mark_result)
+    except SoftTimeLimitExceeded:
+        raise
+    except Exception:
+        logger.exception('Assessment result could not be saved')
+        # Tell the student now rather than leaving the job processing until
+        # it times out. If the database is still unreachable this raises and
+        # the task retries; the stale-job rule then reports it.
+        return fail_assessment(assessment_id, 'internal')
+    if stored is None:
+        # An earlier attempt committed but its reply was lost, or the job was
+        # already settled. Never mark twice; only finish what is outstanding.
+        state = assessment_state(assessment_id)
+        if state and state['status'] == 'completed' and state['finalization_status'] in ('pending', 'failed'):
+            return _finalize_safely(assessment_id)
+        return state
     result_committed = time.monotonic()
     logger.info('Assessment result committed claim_ms=%d marking_ms=%d commit_ms=%d visible_ms=%d',
                 int((claim_finished - job_started) * 1000),
@@ -228,6 +277,18 @@ def run_assessment(assessment_id):
     return stored
 
 
+def _store_durably(work, context, mark_result):
+    for attempt in range(1, STORE_ATTEMPTS + 1):
+        try:
+            return store_result(work, context, mark_result)
+        except psycopg.OperationalError:
+            if attempt == STORE_ATTEMPTS:
+                raise
+            logger.warning('Saving the assessment result failed; retrying (attempt %d)', attempt,
+                           extra={'assessment_id': str(work['id'])})
+            time.sleep(0.5 * attempt)
+
+
 def store_result(work, context, mark_result):
     """Commit the authoritative student-visible result before slower projections."""
     user_id, part_id = work['user_id'], work['question_part_id']
@@ -235,7 +296,10 @@ def store_result(work, context, mark_result):
               'points': [{'id': point.id, 'code': point.code, 'value': point.value} for point in context.marking_points]}
     if mark_result.marked:
         result['review'] = marker.student_review(context, mark_result)
-    with connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
+    # Autocommit: the single statement is its own transaction, so this is one
+    # round trip instead of three (BEGIN, statement, COMMIT) before the student
+    # can see the mark.
+    with connect(autocommit=True) as connection, connection.cursor(row_factory=dict_row) as cursor:
         # One round trip both snapshots the active tutoring state and stores the
         # result. The private snapshot lets a retry finalize exactly the same
         # evidence without repeating the model call.
@@ -344,14 +408,14 @@ def ensure_part_finalized(owner, part_id):
 
 def list_assessments(owner, topic_number):
     with connect(autocommit=True) as connection, connection.cursor(row_factory=dict_row) as cursor:
-        cursor.execute('''with history as (
+        cursor.execute(f'''with history as (
                 select a.*, s.response_revision, r.question_part_id,
                     (s.visual_answer is not null) as visual_submission,
                     dense_rank() over (partition by s.response_id order by s.response_revision) as attempt_number,
-                    case when a.status in ('pending', 'processing')
-                            and a.updated_at < now() - interval '3 minutes' then 'failed' else a.status end as effective_status,
-                    case when a.status in ('pending', 'processing')
-                            and a.updated_at < now() - interval '3 minutes' then 'interrupted' else a.error_code end as effective_error_code
+                    case when {stale_condition('a')}
+                            then 'failed' else a.status end as effective_status,
+                    case when {stale_condition('a')}
+                            then 'interrupted' else a.error_code end as effective_error_code
                 from math_mate.assessments a
                 join math_mate.response_submissions s on s.id = a.submission_id
                 join math_mate.student_responses r on r.id = s.response_id
@@ -371,16 +435,16 @@ def list_assessments(owner, topic_number):
 def get_assessment(owner, assessment_id):
     """Return one owner-scoped job for efficient browser polling."""
     with connect(autocommit=True) as connection, connection.cursor(row_factory=dict_row) as cursor:
-        cursor.execute('''select a.*, r.question_part_id, (s.visual_answer is not null) as visual_submission,
+        cursor.execute(f'''select a.*, r.question_part_id, (s.visual_answer is not null) as visual_submission,
                 (select count(distinct a2.submission_id)
                     from math_mate.assessments a2
                     join math_mate.response_submissions s2 on s2.id = a2.submission_id
                     where s2.response_id = s.response_id
                         and s2.response_revision <= s.response_revision) as attempt_number,
-                case when a.status in ('pending', 'processing')
-                        and a.updated_at < now() - interval '3 minutes' then 'failed' else a.status end as effective_status,
-                case when a.status in ('pending', 'processing')
-                        and a.updated_at < now() - interval '3 minutes' then 'interrupted' else a.error_code end as effective_error_code
+                case when {stale_condition('a')}
+                        then 'failed' else a.status end as effective_status,
+                case when {stale_condition('a')}
+                        then 'interrupted' else a.error_code end as effective_error_code
             from math_mate.assessments a
             join math_mate.response_submissions s on s.id = a.submission_id
             join math_mate.student_responses r on r.id = s.response_id

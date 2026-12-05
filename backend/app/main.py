@@ -13,12 +13,17 @@ from .api.router import api_router
 from .core.config import cors_origins
 from .db.connection import start_pool, stop_pool
 from .middleware.upload_limits import UploadBodyLimit
+from .services import task_queue
 from .services.storage import StorageError
 
 
 @asynccontextmanager
 async def lifespan(_app):
     start_pool()
+    if task_queue.execution_mode() == 'celery':
+        # Load Celery and the task definition now (about a second) rather than
+        # inside the first student's request. No broker connection is opened.
+        from .tasks import assessments as _assessment_tasks  # noqa: F401
     try:
         yield
     finally:

@@ -72,7 +72,7 @@ docker compose logs -f api worker
 
 The browser still calls `http://127.0.0.1:8000`; Docker publishes the same port, so the frontend API URL does not change. For free local testing, set `MATH_MATE_AI_PROVIDER=fake` before starting the stack. A configured paid key is never sufficient reason to run a live AI check.
 
-The default local connection budget is small and explicit: the API pool uses 3 connections and two worker processes use at most 1 each. Keep `API replicas × API pool + worker concurrency × worker pool` within the Supabase plan's pooler allowance. Stop the stack without deleting the Redis volume with:
+The default local connection budget is explicit: the API pool uses `MATH_MATE_DB_POOL_SIZE` connections (3 unless `.env` sets it) and each of the `MATH_MATE_WORKER_CONCURRENCY` worker processes (8 by default) uses at most 1. Marking jobs mostly wait on the model, so worker processes are cheap (about 50 MB each) and are what lets a class submit at once without queueing; a synthetic 30-student burst took a median 50 s to mark with 2 processes and 11 s with 10. Keep `API replicas × API pool + worker concurrency × worker pool` within the Supabase plan's pooler allowance. Stop the stack without deleting the Redis volume with:
 
 ```powershell
 docker compose down

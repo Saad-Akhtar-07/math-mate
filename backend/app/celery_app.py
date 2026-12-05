@@ -43,7 +43,15 @@ celery_app.conf.update(
     broker_transport_options={
         'visibility_timeout': int(os.getenv('MATH_MATE_QUEUE_VISIBILITY_SECONDS', '240')),
         'global_keyprefix': os.getenv('MATH_MATE_QUEUE_KEY_PREFIX', 'math-mate:'),
+        # Without socket timeouts a reachable but unresponsive Redis blocks a
+        # publish forever, so the student's request hangs. Bounded timeouts
+        # turn that into a prompt 503 with the work saved. Kombu's BRPOP poll
+        # (1 s) stays below the read timeout.
+        'socket_connect_timeout': float(os.getenv('MATH_MATE_BROKER_CONNECT_TIMEOUT_SECONDS', '2')),
+        'socket_timeout': float(os.getenv('MATH_MATE_BROKER_SOCKET_TIMEOUT_SECONDS', '3')),
+        'socket_keepalive': True,
     },
+    broker_connection_timeout=float(os.getenv('MATH_MATE_BROKER_CONNECT_TIMEOUT_SECONDS', '2')),
 )
 
 
