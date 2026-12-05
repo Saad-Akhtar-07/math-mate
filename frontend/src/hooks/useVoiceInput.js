@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { mathDictationWarning } from '../utils/voiceMath.js'
 
-const MAX_SECONDS = 30
+const MAX_SECONDS = 60
 const LANGUAGE_CANDIDATES = ['en-GB', 'en-US']
 
 function recognitionClass() {
@@ -62,13 +62,15 @@ async function selectRecognitionMode(Recognition, setOfflineStatus) {
   return { local: false, language: 'en-GB' }
 }
 
-export default function useVoiceInput(partId, beforeRecording) {
+// Streams recognised speech to `onTranscript(text, done)` so the caller can
+// write it straight into its own message box. `text` holds the words heard so
+// far (including Chrome's in-progress guess); `done` is true once listening
+// has ended and the text is final. Cancelled sessions never report again.
+export default function useVoiceInput(partId, { beforeRecording, onTranscript } = {}) {
   const [state, setState] = useState('idle')
   const [seconds, setSeconds] = useState(0)
   const [error, setError] = useState('')
-  const [draft, setDraft] = useState(null)
-  const [interim, setInterim] = useState('')
-  const [canRetry, setCanRetry] = useState(false)
+  const [warning, setWarning] = useState('')
   const [recognitionMode, setRecognitionMode] = useState('unknown')
   const [offlineStatus, setOfflineStatus] = useState('unknown')
   const generation = useRef(0)
@@ -77,6 +79,8 @@ export default function useVoiceInput(partId, beforeRecording) {
   const finalText = useRef('')
   const localLanguage = useRef('')
   const downloadableLanguage = useRef('en-GB')
+  const callbacks = useRef({})
+  callbacks.current = { beforeRecording, onTranscript }
 
   function release() {
     clearInterval(timer.current)
@@ -91,12 +95,10 @@ export default function useVoiceInput(partId, beforeRecording) {
     active?.abort()
     release()
     finalText.current = ''
-    setCanRetry(false)
     setState('idle')
     setSeconds(0)
-    setInterim('')
-    setDraft(null)
     setError('')
+    setWarning('')
   }
 
   useEffect(() => { cancel(); return cancel }, [partId])
@@ -104,9 +106,8 @@ export default function useVoiceInput(partId, beforeRecording) {
   async function start() {
     if (state !== 'idle') return
     cancel()
-    beforeRecording()
+    callbacks.current.beforeRecording?.()
     const version = generation.current
-    setError('')
     setState('checking')
     if (!window.isSecureContext) {
       setState('idle')
@@ -136,10 +137,24 @@ export default function useVoiceInput(partId, beforeRecording) {
     recognition.current = instance
     finalText.current = ''
     instance.lang = mode.language
-    instance.continuous = false
+    // Without continuous mode Chrome stops at the first short pause, which cuts
+    // students off while they think about the maths.
+    instance.continuous = true
     instance.interimResults = true
-    instance.maxAlternatives = 3
+    instance.maxAlternatives = 1
     if (mode.local && 'processLocally' in instance) instance.processLocally = true
+
+    const report = (text, done) => {
+      if (version === generation.current) callbacks.current.onTranscript?.(text, done)
+    }
+    const finish = () => {
+      release()
+      const completed = finalText.current.trim()
+      setWarning(mathDictationWarning(completed))
+      setState('idle')
+      report(completed, true)
+    }
+
     instance.onstart = () => {
       if (version !== generation.current) return
       setRecognitionMode(mode.local ? 'on-device' : 'browser-service')
@@ -154,43 +169,34 @@ export default function useVoiceInput(partId, beforeRecording) {
     }
     instance.onresult = (event) => {
       if (version !== generation.current) return
+      // Rebuild from the full result list: Chrome may revise earlier results,
+      // and some builds deliver final results more than once.
+      let completed = ''
       let pending = ''
-      for (let index = event.resultIndex; index < event.results.length; index++) {
-        const transcript = event.results[index][0]?.transcript || ''
-        if (event.results[index].isFinal) finalText.current += `${transcript} `
+      for (let index = 0; index < event.results.length; index++) {
+        const transcript = (event.results[index][0]?.transcript || '').trim()
+        if (!transcript) continue
+        if (event.results[index].isFinal) completed += `${transcript} `
         else pending += `${transcript} `
       }
-      const completed = finalText.current.trim()
-      setInterim(pending.trim())
-      if (completed) setDraft({ text: completed, warning: mathDictationWarning(completed) })
+      finalText.current = completed.trim()
+      report(`${completed}${pending}`.trim(), false)
     }
     instance.onerror = (event) => {
       if (version !== generation.current || event.error === 'aborted') return
-      const completed = finalText.current.trim()
-      release()
-      if (completed) {
-        setDraft({ text: completed, warning: mathDictationWarning(completed) })
-        setError('')
-        setInterim('')
-        setState('idle')
-        setCanRetry(true)
+      if (finalText.current.trim()) {
+        // Keep what was heard; a late optional error must not discard it.
+        finish()
+        generation.current++
         return
       }
       setError(errorMessage(event.error))
-      setState('idle')
-      setCanRetry(true)
+      finish()
+      generation.current++
     }
     instance.onend = () => {
       if (version !== generation.current) return
-      release()
-      const completed = finalText.current.trim()
-      if (completed) {
-        setDraft({ text: completed, warning: mathDictationWarning(completed) })
-        setError('')
-        setCanRetry(true)
-      }
-      setInterim('')
-      setState('idle')
+      finish()
     }
 
     try {
@@ -231,7 +237,7 @@ export default function useVoiceInput(partId, beforeRecording) {
   }
 
   return {
-    state, seconds, error, draft, interim, recognitionMode, offlineStatus, setDraft, canRetry,
-    start, cancel, retry: start, stop, installOffline,
+    state, seconds, maxSeconds: MAX_SECONDS, error, warning, recognitionMode, offlineStatus,
+    start, cancel, stop, installOffline,
   }
 }

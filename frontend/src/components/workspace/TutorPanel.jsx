@@ -4,10 +4,13 @@ import useTutorSpeech from '../../hooks/useTutorSpeech.js'
 import useVoiceInput from '../../hooks/useVoiceInput.js'
 import { MAX_ASSISTANCE, TEACHING_MOVE_LABELS } from '../../utils/workspace.js'
 import TutorText from '../TutorText.jsx'
-import { ReadAloud, VoiceInputPanel, VoiceMicButton, VoicePreferences, VoiceStatus } from '../TutorVoice.jsx'
+import { ReadAloud, VoiceInputStatus, VoiceMicButton, VoicePreferences, VoiceStatus } from '../TutorVoice.jsx'
 import StreamingTutorText from './StreamingTutorText.jsx'
 
 const isPending = (status) => status === 'pending' || status === 'processing'
+const MAX_MESSAGE_LENGTH = 1000
+// Spoken words continue whatever the learner had already typed.
+const appendDictation = (base, spoken) => !spoken ? base : !base ? spoken : /\s$/.test(base) ? `${base}${spoken}` : `${base} ${spoken}`
 const speechText = (item) => item.kind === 'review'
   ? (item.value.feedback || item.value.error_message || 'This check did not complete.')
   : (item.value.tutor_message || '')
@@ -46,7 +49,37 @@ export default function TutorPanel({
   const settingsRef = useRef(null)
   const settingsButtonRef = useRef(null)
   const speech = useTutorSpeech(activePart.id)
-  const voiceInput = useVoiceInput(activePart.id, speech.stop)
+  const composerRef = useRef(null)
+  // The message text from before the current dictation; null when not dictating.
+  const dictationBase = useRef(null)
+  const voiceInput = useVoiceInput(activePart.id, {
+    beforeRecording: speech.stop,
+    onTranscript: (spoken, done) => {
+      if (dictationBase.current === null) return
+      const combined = appendDictation(dictationBase.current, spoken)
+      setChatInput(combined.slice(0, MAX_MESSAGE_LENGTH))
+      if (combined.length > MAX_MESSAGE_LENGTH) voiceInput.stop()
+      if (!done) return
+      dictationBase.current = null
+      // Hand the box back for editing with the caret after the new words.
+      requestAnimationFrame(() => {
+        const box = composerRef.current
+        if (!box || box.disabled) return
+        box.focus()
+        box.setSelectionRange(box.value.length, box.value.length)
+      })
+    },
+  })
+  const dictating = voiceInput.state !== 'idle'
+  const startDictation = () => {
+    dictationBase.current = chatInput
+    voiceInput.start()
+  }
+  const discardDictation = () => {
+    if (dictationBase.current !== null) setChatInput(dictationBase.current)
+    dictationBase.current = null
+    voiceInput.cancel()
+  }
   const awaitingVoice = useRef(new Set())
   const messageEndRef = useRef(null)
   const ready = availability === 'ready'
@@ -80,6 +113,7 @@ export default function TutorPanel({
 
   useEffect(() => {
     setChatInput('')
+    dictationBase.current = null
     awaitingVoice.current.clear()
   }, [activePart.id])
 
@@ -102,6 +136,8 @@ export default function TutorPanel({
     event.preventDefault()
     const message = chatInput.trim()
     if (!message || isBusy || !ready) return
+    // Send exactly what is shown, including words still being recognised.
+    dictationBase.current = null
     voiceInput.cancel()
     speech.stop()
     setChatInput('')
@@ -109,6 +145,11 @@ export default function TutorPanel({
   }
 
   const handleComposerKeyDown = (event) => {
+    if (event.key === 'Escape' && dictating) {
+      event.preventDefault()
+      discardDictation()
+      return
+    }
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault()
       event.currentTarget.form?.requestSubmit()
@@ -180,22 +221,16 @@ export default function TutorPanel({
         <button type="button" disabled={isBusy} onClick={() => onSendMessage(activePart, 'Please explain the main concept behind this question briefly, without solving it for me.', undefined, 'explain')}><BookOpen size={16} aria-hidden="true" />Explain the idea</button>
         <button type="button" disabled={isBusy} onClick={() => onSendMessage(activePart, 'Please show me just the next step.', undefined, 'show_step')}><Footprints size={16} aria-hidden="true" />Show the next step</button>
       </div>}
-      {ready && <VoiceInputPanel input={voiceInput} disabled={isBusy} onUseDraft={(text) => {
-        const combined = [chatInput.trim(), text.trim()].filter(Boolean).join('\n')
-        if (combined.length > 1000) {
-          voiceInput.setDraft({ ...voiceInput.draft, warning: 'The combined message is over 1,000 characters. Shorten the transcript or existing message first.' })
-          return
-        }
-        setChatInput(combined)
-        voiceInput.cancel()
-      }} />}
+      {ready && <VoiceInputStatus input={voiceInput} onDiscard={discardDictation} />}
       <form className="ws-message-form" onSubmit={submitMessage}>
         <label className="sr-only" htmlFor={`tutor-message-${activePart.id}`}>Message the tutor</label>
-        <textarea id={`tutor-message-${activePart.id}`} rows="2" maxLength="1000" value={chatInput}
+        <textarea ref={composerRef} id={`tutor-message-${activePart.id}`} rows="2" maxLength={MAX_MESSAGE_LENGTH} value={chatInput}
+          className={dictating ? 'is-dictating' : undefined} readOnly={dictating}
           onChange={(event) => setChatInput(event.target.value)} onKeyDown={handleComposerKeyDown}
-          placeholder={ready ? (partLabel === 'Answer' ? 'Ask about this question…' : `Ask about part ${partLabel}…`) : 'The tutor is not available yet'}
+          placeholder={!ready ? 'The tutor is not available yet' : dictating ? 'Listening… speak your question'
+            : partLabel === 'Answer' ? 'Ask about this question…' : `Ask about part ${partLabel}…`}
           disabled={!ready || isBusy} />
-        {ready && <VoiceMicButton input={voiceInput} disabled={isBusy} />}
+        {ready && <VoiceMicButton input={voiceInput} disabled={isBusy} onStart={startDictation} />}
         <button type="submit" className="ws-send" aria-label="Send message" title="Send message" disabled={!ready || isBusy || !chatInput.trim()}><ArrowUp size={19} aria-hidden="true" /></button>
       </form>
     </div>
