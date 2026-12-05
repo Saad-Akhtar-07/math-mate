@@ -13,7 +13,7 @@ from psycopg.rows import dict_row
 from backend.app.ai import gateway
 from backend.app.ai.providers import fake_provider
 from backend.app.ai.types import BudgetExceeded, LLMRequest, ProviderTimeout
-from backend.app.services import assessments as assessment_service, learning, uploads
+from backend.app.services import assessments as assessment_service, learning, task_queue, uploads
 from backend.app.tutoring.part_context import build_part_context
 from helpers import save, user, user_id
 
@@ -291,6 +291,39 @@ def test_unavailable_ai_graph_parts_and_stale_jobs(client, monkeypatch):
     assert stale['status'] == 'failed' and stale['can_retry']
     assert assess(http, headers, 1).json()['id'] == job['id']
     assert [item for item in assessments(http, headers) if item['id'] == job['id']][0]['status'] == 'completed'
+
+
+def test_queued_jobs_survive_a_burst_but_never_run_after_being_reported(client, monkeypatch):
+    http, connection = client
+    headers = user(http)
+    save(http, headers, PART, WRONG)
+    queued = []
+    monkeypatch.setenv('MATH_MATE_ASSESSMENT_EXECUTION', 'celery')
+    monkeypatch.setattr(task_queue, 'enqueue_assessment', lambda job_id: queued.append(str(job_id)))
+    job = assess(http, headers, 1).json()
+    assert job['status'] == 'pending' and queued == [job['id']]
+    location = f"/api/v1/me/assessments/{job['id']}"
+
+    # Waiting behind a class-sized burst is still a queued job, not a failure.
+    connection.execute("update math_mate.assessments set updated_at = now() - interval '5 minutes' where id = %s",
+                       (job['id'],))
+    assert http.get(location, headers=headers).json()['status'] == 'pending'
+
+    # Past the queue timeout the student is told it was interrupted, so a late
+    # message must not spend a model call on it.
+    connection.execute("update math_mate.assessments set updated_at = now() - interval '11 minutes' where id = %s",
+                       (job['id'],))
+    shown = http.get(location, headers=headers).json()
+    assert shown['status'] == 'failed' and shown['can_retry']
+    marker_calls = calls(connection, 'marker')
+    assessment_service.run_assessment(job['id'])
+    assert calls(connection, 'marker') == marker_calls
+
+    # Checking again re-queues the same job, which then marks normally.
+    again = assess(http, headers, 1).json()
+    assert (again['id'], again['status'], queued) == (job['id'], 'pending', [job['id'], job['id']])
+    assert assessment_service.run_assessment(again['id'])['status'] == 'completed'
+    assert http.get(location, headers=headers).json()['outcome'] == 'marked'
 
 
 def test_primary_photo_marks_once_and_unreadable_replacement_adds_no_evidence(client, visual_storage):

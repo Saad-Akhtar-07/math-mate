@@ -43,7 +43,7 @@ services:
 
   worker:
     <<: *backend
-    command: ["python", "-m", "celery", "-A", "backend.app.celery_app:celery_app", "worker", "--loglevel=INFO", "--queues=assessments", "--concurrency=2", "--prefetch-multiplier=1", "--hostname=assessment@%h"]
+    command: ["python", "-m", "celery", "-A", "backend.app.celery_app:celery_app", "worker", "--loglevel=INFO", "--queues=assessments", "--concurrency=${MATH_MATE_WORKER_CONCURRENCY:-8}", "--prefetch-multiplier=1", "--hostname=assessment@%h"]
     environment:
       CELERY_BROKER_URL: redis://broker:6379/0
       MATH_MATE_ASSESSMENT_EXECUTION: celery
