@@ -10,17 +10,19 @@
 
 .voice-status{color:var(--accent)}
 .voice-notice{width:100%;margin:6px 0 0;line-height:1.5;color:var(--update-text)}
-.voice-interim{width:100%;margin:6px 0;padding:8px;border-left:3px solid var(--accent);color:var(--text-secondary);font-style:italic}
 .voice-spoken{width:100%;margin:2px 0;padding:8px;border-left:3px solid var(--accent);background:var(--accent-soft);line-height:1.6;max-height:120px;overflow:auto}
 .voice-spoken span{display:block;font-size:10px;font-weight:700;text-transform:uppercase;color:var(--accent)}
 .tutor-voice-input small{display:block;margin-top:7px;font-size:10px;line-height:1.5;color:var(--text-secondary)}
 .tutor-voice-input .is-recording{background:var(--bad-soft);color:var(--bad);border-color:var(--bad)}
-.voice-draft{margin-top:10px;padding:10px;background:var(--surface-subtle);border-radius:8px}
-.voice-draft label{display:block;font-weight:600;margin-bottom:6px}
-.voice-draft textarea{box-sizing:border-box;width:100%;resize:vertical;padding:8px;border:1px solid var(--border);border-radius:6px;font:inherit;background:var(--surface)}
-.voice-draft p{font-size:11px;line-height:1.5}
 .tutor-voice-input button:focus-visible,.voice-reply-actions button:focus-visible,.tutor-voice-preferences :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
 .ai-tutor-panel:has(.tutor-voice-input)>:not(.ai-tutor-conversation){flex-shrink:0}
 .voice-playback-status{font-size:12px;line-height:1.5}
-@media(max-width:600px){.voice-input-actions button,.voice-reply-actions button{min-height:40px}.voice-draft textarea{font-size:16px}}
+.voice-listening{display:inline-flex;align-items:center;gap:6px;color:var(--bad);font-weight:600}
+.voice-listening i{width:8px;height:8px;border-radius:50%;background:var(--bad);animation:voice-pulse 1.2s ease-in-out infinite}
+@keyframes voice-pulse{50%{opacity:.3}}
+@media(prefers-reduced-motion:reduce){.voice-listening i{animation:none}}
+.voice-hint{margin:0;line-height:1.5;color:var(--text-secondary)}
+.ws-message-form:has(textarea.is-dictating){border-color:var(--bad);box-shadow:0 0 0 3px var(--bad-soft)}
+.voice-input-info{width:100%}
+@media(max-width:600px){.voice-input-actions button,.voice-reply-actions button{min-height:40px}}

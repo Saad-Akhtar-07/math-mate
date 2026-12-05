@@ -14,6 +14,7 @@ export function VoicePreferences({ speech, input }) {
     {input?.offlineStatus === 'installing' && <button type="button" disabled><LoaderCircle className="spin" size={13} /> Installing offline voice…</button>}
     {input?.offlineStatus === 'available' && <span className="voice-status">Offline microphone ready</span>}
     {speech.active && <button type="button" onClick={speech.stop}><Square size={13} /> Stop reading</button>}
+    {input && <VoiceInfo input={input} />}
   </div>
 }
 
@@ -36,43 +37,39 @@ export function ReadAloud({ speech, type, id, text, disabled }) {
   </div>
 }
 
-const VOICE_PRIVACY = 'MathMate does not upload or save recordings. Chrome uses on-device recognition when its English pack is available; otherwise Chrome may use its speech service. Check mathematical grouping before using the transcript.'
+const VOICE_PRIVACY = 'MathMate does not upload or save recordings. Chrome uses on-device recognition when its English pack is available; otherwise Chrome may use its speech service. Your words go into the message box so you can check and edit them before sending.'
 
 // The mic button that sits in the tutor composer.
-export function VoiceMicButton({ input, disabled }) {
+export function VoiceMicButton({ input, disabled, onStart }) {
   const recording = input.state === 'listening'
-  const label = recording ? `Stop recording, ${input.seconds} of 30 seconds`
-    : input.state === 'installing' ? 'Installing offline English speech support'
-      : input.state === 'checking' ? 'Checking voice input support' : 'Ask by voice'
+  const label = recording ? `Stop recording, ${input.seconds} of ${input.maxSeconds} seconds`
+    : input.state === 'checking' ? 'Checking voice input support' : 'Ask by voice'
   return <button type="button" className={`voice-mic-button${recording ? ' is-recording' : ''}`}
-    disabled={!recording && (disabled || input.state !== 'idle')} onClick={recording ? input.stop : input.start}
+    disabled={!recording && (disabled || input.state !== 'idle')} onClick={recording ? input.stop : onStart}
     aria-label={label} title={recording ? label : `${label}. ${VOICE_PRIVACY}`}>
     {recording ? <><Square size={14} aria-hidden="true" /><span aria-hidden="true">{input.seconds}s</span></>
       : input.state === 'idle' ? <Mic size={19} aria-hidden="true" /> : <LoaderCircle className="spin" size={18} aria-hidden="true" />}
   </button>
 }
 
-// Recording status, errors and the editable transcript; shown only while voice input is in use.
-export function VoiceInputPanel({ input, disabled, onUseDraft }) {
+// A slim status line above the composer. The words themselves go straight
+// into the message box.
+export function VoiceInputStatus({ input, onDiscard }) {
   const busy = input.state !== 'idle'
-  if (!busy && !input.canRetry && !input.error && !input.draft) return null
+  if (!busy && !input.error && !input.warning) return null
   return <div className="tutor-voice-input">
-    {(busy || input.canRetry) && <div className="voice-input-actions">
-      <span role="status">{input.state === 'listening' ? `Listening… ${input.seconds}/30s`
-        : input.state === 'installing' ? 'Installing Chrome’s offline English speech pack…'
-          : input.state === 'checking' ? 'Checking Chrome speech support…'
-            : input.draft ? 'Transcript ready' : 'Ready to try again'}</span>
-      <button type="button" onClick={input.cancel}>Cancel</button>
-      {input.canRetry && !busy && <button type="button" disabled={disabled} onClick={input.retry}>Try again</button>}
+    {busy && <div className="voice-input-actions">
+      <span className="voice-listening" role="status">{input.state === 'listening'
+        ? <><i aria-hidden="true" />Listening… {input.seconds}/{input.maxSeconds}s</>
+        : 'Starting the microphone…'}</span>
+      {input.state === 'listening' && <button type="button" onClick={input.stop}>Stop</button>}
+      <button type="button" onClick={onDiscard}>Discard</button>
     </div>}
-    {input.interim && <p className="voice-interim" aria-live="polite">{input.interim}</p>}
     {input.error && <p className="voice-notice" role="alert">{input.error}</p>}
-    {input.draft && <div className="voice-draft">
-      <label htmlFor="voice-transcript">Check your transcript</label>
-      <textarea id="voice-transcript" rows={3} maxLength={1000} value={input.draft.text} onChange={e => input.setDraft({ ...input.draft, text: e.target.value })} />
-      <p>{input.draft.warning || 'For fractions and powers, check grouping before using the transcript.'}</p>
-      <button type="button" disabled={disabled || busy || !input.draft.text.trim()} onClick={() => onUseDraft(input.draft.text)}>Use in message</button>
-    </div>}
-    <details className="voice-input-info"><summary>English · 30s max · Voice info</summary><small>{VOICE_PRIVACY}{input.recognitionMode === 'on-device' ? ' Current mode: on-device.' : input.recognitionMode === 'browser-service' ? ' Current mode: Chrome speech service.' : ''}</small></details>
+    {!busy && input.warning && <p className="voice-hint">{input.warning}</p>}
   </div>
+}
+
+export function VoiceInfo({ input }) {
+  return <details className="voice-input-info"><summary>About voice input</summary><small>English · up to {input.maxSeconds}s per recording. {VOICE_PRIVACY}{input.recognitionMode === 'on-device' ? ' Current mode: on-device.' : input.recognitionMode === 'browser-service' ? ' Current mode: Chrome speech service.' : ''}</small></details>
 }

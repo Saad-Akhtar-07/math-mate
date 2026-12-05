@@ -1,8 +1,9 @@
-// Model text marks maths with $...$; models sometimes use $$...$$ or \(...\) instead.
+// Model text marks maths with $...$; models sometimes use $$...$$, \(...\) or \[...\] instead.
 export function normaliseMath(text) {
   return text
     .replace(/\$\$([^$]+)\$\$/g, (_, math) => `$${math}$`)
     .replace(/\\\(([\s\S]+?)\\\)/g, (_, math) => `$${math}$`)
+    .replace(/\\\[([\s\S]+?)\\\]/g, (_, math) => `$${math}$`)
 }
 
 // Keep visual rendering and read-aloud on the same interpretation of mixed
