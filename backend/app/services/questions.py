@@ -132,7 +132,7 @@ def _catalogue_question(question):
         'uploadLimits': question.get('uploadLimits') or {},
         'parts': [
             {key: part.get(key) for key in ('id', 'label', 'marks', 'subtopicCode')}
-            | {key: part[key] for key in ('aiMarkable', 'visualResponse') if part.get(key) is not None}
+            | {key: part[key] for key in ('aiMarkable', 'visualResponse', 'outcomeCodes') if part.get(key) is not None}
             for part in question.get('parts') or []
         ],
     }

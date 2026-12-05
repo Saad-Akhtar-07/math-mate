@@ -4,6 +4,8 @@ from psycopg.rows import dict_row
 
 from ..ai.types import user_message
 from ..db.connection import connect
+from ..tutoring import bkt, catalogue
+from . import learning
 
 
 def _review(row):
@@ -25,8 +27,50 @@ def _review(row):
     }
 
 
+def skills(states):
+    """Active BKT estimates for the student's view, weakest first.
+
+    `level` stays null until the estimate is trusted (the tutor's own threshold),
+    so the browser never labels a skill from a single answer.
+    """
+    known = catalogue.outcomes()
+    rows = [{
+        'code': code,
+        'subtopic': catalogue.subtopic_of(code),
+        'text': known[code].text if code in known else code,
+        'mastery': round(float(state['mastery']), 3),
+        'confidence': state['confidence'],
+        'level': state['level'],
+        'attempts': state['attempts'],
+    } for code, state in learning.project_skill_states(states).items()]
+    return sorted(rows, key=lambda item: (item['mastery'], item['code']))
+
+
+def subtopic_skills(rows):
+    """One estimate per subtopic: the mean of its trusted skill estimates.
+
+    Untrusted skills are counted but never averaged in, so a subtopic shows no
+    level until at least one of its skills has repeated evidence.
+    """
+    groups = {}
+    for row in rows:
+        groups.setdefault(row['subtopic'], []).append(row)
+    summary = []
+    for code, items in sorted(groups.items()):
+        trusted = [item for item in items if item['level']]
+        mastery = round(sum(item['mastery'] for item in trusted) / len(trusted), 3) if trusted else None
+        summary.append({
+            'code': code,
+            'mastery': mastery,
+            'level': bkt.mastery_label(mastery) if trusted else None,
+            'trusted_skills': len(trusted),
+            'skills': len(items),
+        })
+    return summary
+
+
 def progress(owner, topic_number):
-    """Latest state per part plus a short recent-attempt window, without answer bodies."""
+    """Latest state per part, a short recent-attempt window and skill estimates, without answer bodies."""
     with connect(autocommit=True) as connection, connection.cursor(row_factory=dict_row) as cursor:
         cursor.execute('''with response_rows as (
                 select r.question_part_id, r.created_at, r.updated_at,
@@ -63,7 +107,10 @@ def progress(owner, topic_number):
             select
                 coalesce((select jsonb_agg(to_jsonb(response_rows)) from response_rows), '[]'::jsonb) as responses,
                 coalesce((select jsonb_agg(to_jsonb(selected_reviews) order by created_at)
-                    from selected_reviews), '[]'::jsonb) as assessments''',
-            {'owner': owner, 'topic': topic_number})
+                    from selected_reviews), '[]'::jsonb) as assessments,
+                ''' + learning.skill_states_sql("split_part(s.outcome_code, '.', 1) = %(topic)s") + ''' as skills''',
+            {'owner': owner, 'user': owner, 'topic': topic_number, 'model': bkt.CONTEXT_MODEL_VERSION})
         row = cursor.fetchone()
-    return {'responses': row['responses'], 'assessments': [_review(item) for item in row['assessments']]}
+    skill_rows = skills(row['skills'])
+    return {'responses': row['responses'], 'assessments': [_review(item) for item in row['assessments']],
+            'skills': skill_rows, 'subtopic_skills': subtopic_skills(skill_rows)}

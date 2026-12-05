@@ -123,7 +123,7 @@ def test_mark_tutor_resubmit_and_remember(client):
     shadow = connection.execute('''select model_version, outcome_code, evidence_count
         from math_mate.bkt_states where user_id = %s order by model_version, outcome_code''', (owner,)).fetchall()
     assert shadow == [
-        ('bkt-context-time-v1', '2.5.1', 2), ('bkt-context-time-v1', '2.5.2', 2),
+        ('bkt-context-time-v2', '2.5.1', 2), ('bkt-context-time-v2', '2.5.2', 2),
         ('bkt-shadow-v1', '2.5.1', 1), ('bkt-shadow-v1', '2.5.2', 1)]
     predictions = connection.execute('''select bkt_model_version, outcome_code, observed_correct,
             weighted_prediction, weighted_evidence_count, bkt_evidence_count_before
@@ -131,8 +131,8 @@ def test_mark_tutor_resubmit_and_remember(client):
         order by bkt_model_version, outcome_code''', (owner,)).fetchall()
     assert [(version, code, correct, float(weighted), weighted_count, bkt_count)
             for version, code, correct, weighted, weighted_count, bkt_count in predictions] == [
-        ('bkt-context-time-v1', '2.5.1', False, 0.5, 0, 0),
-        ('bkt-context-time-v1', '2.5.2', False, 0.5, 0, 0),
+        ('bkt-context-time-v2', '2.5.1', False, 0.5, 0, 0),
+        ('bkt-context-time-v2', '2.5.2', False, 0.5, 0, 0),
         ('bkt-shadow-v1', '2.5.1', False, 0.5, 0, 0),
         ('bkt-shadow-v1', '2.5.2', False, 0.5, 0, 0)]
     updates = connection.execute('''select attempt_context, observation_used, count(*)
@@ -143,7 +143,7 @@ def test_mark_tutor_resubmit_and_remember(client):
         profile = learning.tutor_profile(cursor, owner, {'2.5.1'})
     active = profile['states']['2.5.1']
     contextual_mastery = float(connection.execute('''select mastery from math_mate.bkt_states
-        where user_id = %s and outcome_code = '2.5.1' and model_version = 'bkt-context-time-v1' ''',
+        where user_id = %s and outcome_code = '2.5.1' and model_version = 'bkt-context-time-v2' ''',
         (owner,)).fetchone()[0])
     weighted_mastery = float(connection.execute('''select mastery from math_mate.user_outcome_state
         where user_id = %s and outcome_code = '2.5.1' ''', (owner,)).fetchone()[0])
@@ -151,10 +151,19 @@ def test_mark_tutor_resubmit_and_remember(client):
     assert active['mastery'] != weighted_mastery
     assert active['confidence'] == 0.5 and active['attempts'] == 2
     connection.execute('''update math_mate.bkt_states set last_evidence_at = now() - interval '61 days'
-        where user_id = %s and outcome_code = '2.5.1' and model_version = 'bkt-context-time-v1' ''', (owner,))
+        where user_id = %s and outcome_code = '2.5.1' and model_version = 'bkt-context-time-v2' ''', (owner,))
     with connection.cursor(row_factory=dict_row) as cursor:
         forgotten = learning.tutor_profile(cursor, owner, {'2.5.1'})['states']['2.5.1']
     assert forgotten['mastery'] == pytest.approx(contextual_mastery * 0.9, abs=1e-6)
+
+    # The student sees the same projected estimates, weakest first, only for this topic.
+    skills = http.get('/api/v1/me/dashboard?topic_number=2', headers=headers).json()['skills']
+    assert sorted((item['code'], item['subtopic'], item['confidence'], item['attempts']) for item in skills) == [
+        ('2.5.1', '2.5', 0.5, 2), ('2.5.2', '2.5', 0.5, 2)]
+    assert all(item['level'] in ('weak', 'developing', 'strong') and item['text'] for item in skills)
+    assert skills[0]['mastery'] <= skills[1]['mastery']
+    assert {item['code']: item['mastery'] for item in skills}['2.5.1'] == pytest.approx(forgotten['mastery'], abs=1e-3)
+    assert http.get('/api/v1/me/dashboard?topic_number=1', headers=headers).json()['skills'] == []
     # Two Marker calls, one Observer call for the typed message, one Composer call for the hint.
     assert {purpose: calls(connection, purpose) - before[purpose] for purpose in before} == {'marker': 2, 'observer': 1, 'composer': 1}
 
@@ -199,19 +208,24 @@ def test_work_after_a_shown_solution_updates_learning_but_not_correctness_eviden
             5, 'A complete solution was shown.', 'completed', now()
         from math_mate.tutor_sessions
         where user_id = %s and question_part_id = %s and state = 'active' ''', (owner, PART))
-    revision = save(http, headers, PART, RIGHT, 1).json()['revision']
+    # A wrong copy keeps the session open, so the next submission is again after the solution.
+    revision = save(http, headers, PART, WRONG + '\nchecked', 1).json()['revision']
+    assess(http, headers, revision)
+    revision = save(http, headers, PART, RIGHT, revision).json()['revision']
     assess(http, headers, revision)
 
     updates = connection.execute('''select outcome_code, observed_correct, observation_used,
             mastery_after_forgetting, mastery_after_observation, mastery_after
         from math_mate.bkt_updates
-        where user_id = %s and attempt_context = 'after_solution' order by outcome_code''', (owner,)).fetchall()
-    assert len(updates) == 2
-    for _, observed_correct, observation_used, after_forgetting, after_observation, mastery_after in updates:
-        assert observed_correct is True
+        where user_id = %s and attempt_context = 'after_solution' order by outcome_code, id''', (owner,)).fetchall()
+    assert len(updates) == 4
+    for index, (_, observed_correct, observation_used, after_forgetting, after_observation, mastery_after) in enumerate(updates):
+        first = index % 2 == 0
+        assert observed_correct is (not first)
         assert observation_used is False
         assert after_observation == after_forgetting
-        assert mastery_after > after_observation
+        # The shown solution teaches once on this part; repeating it adds nothing.
+        assert (mastery_after > after_observation) if first else (mastery_after == after_observation)
     with connection.cursor(row_factory=dict_row) as cursor:
         profile = learning.tutor_profile(cursor, owner, {'2.5.1'})
     assert profile['states']['2.5.1']['confidence'] == 0.333

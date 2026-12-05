@@ -142,6 +142,18 @@ def _find_leaf(node, part_id, prompts, labels):
     return None
 
 
+def primary_outcome_codes(part, question):
+    """Syllabus outcomes a part assesses: the curated alignment, else its primary skill alias.
+
+    Marking evidence (and so BKT) is recorded against exactly these codes.
+    """
+    alignment = part.get('bank_alignment') or question.get('bank_alignment') or {}
+    known = catalogue.outcomes()
+    primary = [code for code in alignment.get('learning_outcome_codes') or [] if code in known]
+    alias = catalogue.skill_outcomes().get((part.get('skills') or {}).get('primary'))
+    return primary or ([alias] if alias else [])
+
+
 def build_part_context(question, part_id):
     """`question` is the stored question_data object. Raises KeyError for unknown parts."""
     if not question.get('parts') and part_id == f"{question['id']}-main":
@@ -176,10 +188,7 @@ def build_part_context(question, part_id):
     alignment = part.get('bank_alignment') or question.get('bank_alignment') or {}
     skills = part.get('skills') or {}
     aliases = catalogue.skill_outcomes()
-    known = catalogue.outcomes()
-    primary = [code for code in alignment.get('learning_outcome_codes') or [] if code in known]
-    if not primary and aliases.get(skills.get('primary')):
-        primary = [aliases[skills['primary']]]
+    primary = primary_outcome_codes(part, question)
     candidates = list(dict.fromkeys([*primary, *(aliases[skill] for skill in
                                      [skills.get('primary'), *(skills.get('supporting') or [])] if skill in aliases)]))
     misconception_ids = tuple(item.id for item in catalogue.misconceptions().values()

@@ -8,6 +8,7 @@ observation and session progress into a bounded teaching move.
 
 from dataclasses import asdict, dataclass
 
+from .bkt import TRUSTED_CONFIDENCE
 from .schemas import Observation
 
 POLICY_VERSION = 'policy-v3-bkt'  # Context-time BKT guides the start only after enough diagnostic observations.
@@ -56,7 +57,7 @@ class Decision:
 
 def start_level(state):
     # BKT's first update can move sharply, so it changes help only after enough observations.
-    trusted = state.mastery is not None and state.confidence >= 0.5
+    trusted = state.mastery is not None and state.confidence >= TRUSTED_CONFIDENCE
     if state.misconception_seen >= 2 or (state.mistake_type == 'conceptual' and trusted and state.mastery < 0.4):
         return 3
     if state.mistake_type == 'calculation' and trusted and state.mastery >= 0.7:

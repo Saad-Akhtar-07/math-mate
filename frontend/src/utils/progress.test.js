@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  continueQuestion, focusSubtopic, latestReviewsByPart, practiceDays, questionProgress, relativeDay, responsesByPart,
-  subtopicStats, suggestQuestions, summariseProgress,
+  continueQuestion, focusArea, focusSubtopic, latestReviewsByPart, practiceDays, questionProgress, relativeDay, responsesByPart,
+  shortSkill, skillsToWorkOn, subtopicStats, suggestQuestions, summariseProgress,
 } from './progress.js'
 
 const question = { id: 'q', total_marks: 4, parts: [{ id: 'a', marks: 2 }, { id: 'b', marks: 2 }] }
@@ -113,4 +113,45 @@ test('suggestions put a retry first, then the weakest subtopic, then something n
   assert.deepEqual(picks.map((item) => [item.question.id, item.kind]), [['b2', 'retry'], ['b3', 'focus'], ['a1', 'new']])
   assert.equal(picks[0].reason, 'You scored 1 of 2 last time. A fresh attempt usually goes better.')
   assert.equal(picks[1].reason, 'Manipulation is your lowest-scoring subtopic so far, at 25%.')
+})
+
+// ---- Skill estimates from the learner model ----
+const skill = (code, mastery, level, text = `Skill ${code}`) => ({ code, subtopic: code.slice(0, 3), text, mastery, level })
+const tagged = (id, code, outcome, fields = {}) => q(id, code, 'medium', { parts: [{ id: `${id}-a`, marks: 2, outcomeCodes: [outcome] }], ...fields })
+
+test('only trusted skills that are not yet strong are worked on, weakest first', () => {
+  const skills = [skill('2.1.1', 0.6, 'developing'), skill('2.2.1', 0.1, null), skill('2.3.1', 0.4, 'weak'), skill('2.1.2', 0.9, 'strong')]
+  assert.deepEqual(skillsToWorkOn(skills).map((item) => item.code), ['2.3.1', '2.1.1'])
+  assert.deepEqual(skillsToWorkOn(), [])
+})
+
+test('the focus area follows the weakest trusted skill, otherwise the lowest mark', () => {
+  const reviews = latestReviewsByPart([review('b1-a', 0), review('b2-a', 1), review('a1-a', 2)])
+  const stats = subtopicStats(topic, bank, responsesByPart([]), reviews)
+  const focus = focusArea(stats, [skill('2.1.1', 0.45, 'weak'), skill('2.2.1', 0.2, null)])
+  assert.equal(focus.subtopic.code, '2.1')
+  assert.equal(focus.skill.code, '2.1.1')
+  // Strong or untrusted estimates leave the marks-based rule in charge.
+  assert.equal(focusArea(stats, [skill('2.1.1', 0.9, 'strong')]).subtopic.code, '2.2')
+  assert.equal(focusArea(stats, []).skill, undefined)
+})
+
+test('the focus suggestion practises the weakest skill, preferring a new question', () => {
+  const skilled = [tagged('s1', '2.1', '2.1.3'), tagged('s2', '2.1', '2.1.3', { difficulty: { label: 'easy' } }), tagged('t1', '2.2', '2.2.4')]
+  const reviews = latestReviewsByPart([review('s1-a', 0, { created_at: at(2) }), review('b1-a', 0, { created_at: at(1) })])
+  const skills = [skill('2.2.4', 0.3, 'weak'), skill('2.1.3', 0.2, 'weak', 'Use letters to represent numbers in expressions')]
+  const picks = suggestQuestions(topic, [...bank, ...skilled], responsesByPart([]), reviews, { skills })
+  assert.deepEqual(picks.slice(0, 2).map((item) => [item.question.id, item.kind, item.subtopic.code]), [['b1', 'retry', '2.2'], ['s2', 'focus', '2.1']])
+  assert.equal(picks[1].reason, 'Practises your weakest skill so far: Use letters to represent numbers in expressions.')
+  // With no new question left for that skill, an unfinished one is offered; finished ones never are.
+  const finished = latestReviewsByPart([review('s1-a', 0), review('s2-a', 2), review('b1-a', 2)])
+  assert.equal(suggestQuestions(topic, [...bank, ...skilled], responsesByPart([]), finished, { skills, exclude: ['s1'] })
+    .find((item) => item.kind === 'focus').question.id, 't1')
+})
+
+test('long skill descriptions are shortened at a word boundary', () => {
+  assert.equal(shortSkill('Short skill'), 'Short skill')
+  assert.equal(shortSkill('Solve linear equations in one unknown, including those with fractions, brackets and negatives', 50),
+    'Solve linear equations in one unknown, including…')
+  assert.equal(shortSkill(undefined), '')
 })
