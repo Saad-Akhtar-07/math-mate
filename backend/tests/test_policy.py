@@ -1,4 +1,6 @@
-"""Policy rule table: one check per rule plus the escalation ladder."""
+"""Policy rule table: one check per rule, the escalation ladder and scripted students."""
+
+from dataclasses import replace
 
 import pytest
 
@@ -14,16 +16,22 @@ def state(**overrides):
     return TutorState(**{'intent': 'message', 'observation': seen(), 'mistake_type': 'method', **overrides})
 
 
+WEAK = {'mastery': 0.3, 'confidence': 0.6}
+DEVELOPING = {'mastery': 0.6, 'confidence': 0.6}
+STRONG = {'mastery': 0.8, 'confidence': 0.6}
+TOO_EARLY = {'mastery': 0.3, 'confidence': 0.33}
+
+
 @pytest.mark.parametrize(('overrides', 'move', 'level', 'reason'), [
     ({'turn_count': TURN_CAP}, 'full_solution', 5, 'turn_cap'),
     ({'level': 5}, 'invite_resubmit', 5, 'solution_shown_redo'),
     ({'observation': seen('off_topic', 'none'), 'level': 2}, 'redirect', 2, 'off_topic'),
-    ({'observation': seen(result='correct'), 'level': 2, 'mistakes_remaining': 1}, 'ask_question', 1, 'step_fixed_next_mistake'),
+    ({'observation': seen(result='correct'), 'level': 2, 'mistakes_remaining': 1}, 'ask_question', 0, 'step_fixed_next_mistake'),
     ({'observation': seen(result='correct'), 'level': 2}, 'invite_resubmit', 2, 'step_fixed'),
     ({'intent': 'show_step', 'observation': None}, 'worked_step', 4, 'requested_step'),
     ({'intent': 'explain', 'observation': None, 'level': 1}, 'explain_concept', 1, 'requested_explanation'),
     ({'observation': seen('asks_for_answer', 'none'), 'level': 4}, 'full_solution', 5, 'answer_requested_after_support'),
-    ({'observation': seen('asks_for_answer', 'none'), 'level': 1, 'no_progress_streak': 2}, 'full_solution', 5, 'answer_requested_after_support'),
+    ({'observation': seen('asks_for_answer', 'none'), 'level': 1, 'no_progress_streak': 2}, 'formula_reminder', 2, 'answer_requested_escalate'),
     ({'observation': seen('asks_for_answer', 'none'), 'level': 1}, 'formula_reminder', 2, 'answer_requested_escalate'),
     ({'observation': seen('question', 'none'), 'level': 2}, 'explain_concept', 2, 'student_question'),
     ({'observation': seen('affirmation', 'none'), 'level': 2}, 'encourage', 2, 'acknowledged'),
@@ -35,12 +43,22 @@ def test_rules_in_order(overrides, move, level, reason):
 
 @pytest.mark.parametrize(('overrides', 'level'), [
     ({}, 2),
-    ({'mistake_type': 'calculation', 'mastery': 0.8, 'confidence': 0.6}, 1),
+    ({'mistake_type': 'calculation', **STRONG}, 1),
     ({'mistake_type': 'calculation', 'mastery': 0.8, 'confidence': 0.2}, 2),
+    ({'mistake_type': 'calculation', 'mastery': 0.72, 'confidence': 0.6}, 2),   # developing, as the student's pages show
+    ({'mistake_type': 'notation', **STRONG}, 1),
     ({'misconception_seen': 2}, 3),
-    ({'mistake_type': 'conceptual', 'mastery': 0.3, 'confidence': 0.6}, 3),
+    ({'mistake_type': 'conceptual', **WEAK}, 3),
+    ({'mistake_type': 'conceptual', 'mastery': 0.45, 'confidence': 0.6}, 3),  # weak below 0.5, as the student's pages show
+    ({'mistake_type': 'method', **WEAK}, 3),
     ({'mistake_type': 'conceptual', 'mastery': 0.33, 'confidence': 0.33}, 2),
+    ({'mistake_type': 'conceptual', **STRONG}, 2),
+    ({'mistake_type': 'reading'}, 1),
+    ({'mistake_type': 'reading', **WEAK}, 1),
+    ({'mistake_type': 'reading', 'misconception_seen': 2}, 3),
+    ({'mistake_type': None}, 2),
     ({'observation': seen(affect='frustrated')}, 3),
+    ({'observation': seen(affect='confused')}, 2),
 ])
 def test_first_help_level_adapts_to_the_learner(overrides, level):
     decision = decide(state(**overrides))
@@ -67,11 +85,88 @@ def test_partial_progress_keeps_the_level_and_changes_the_move():
     assert (decision.move, decision.level, decision.streak) == ('small_hint', 2, 'reset')
 
 
-def test_frustration_adds_warmth_and_one_level():
+@pytest.mark.parametrize(('known', 'first', 'second'), [
+    (TOO_EARLY, 'similar_example', 'explain_concept'),
+    (WEAK, 'similar_example', 'explain_concept'),
+    (DEVELOPING, 'explain_concept', 'similar_example'),
+    (STRONG, 'explain_concept', 'similar_example'),
+])
+def test_level_three_gives_examples_to_beginners_and_explanations_to_stronger_students(known, first, second):
+    for mistake_type in ('conceptual', 'calculation'):
+        assert decide(state(level=2, mistake_type=mistake_type, **known)).move == first
+        partial = state(level=3, mistake_type=mistake_type, observation=seen(result='partial'), last_move=first, **known)
+        assert decide(partial).move == second
+
+
+def test_frustration_after_first_help_adds_warmth_but_no_extra_level():
     decision = decide(state(level=1, observation=seen(affect='frustrated')))
-    assert decision.level == 3 and decision.tone == 'warm'
+    assert (decision.level, decision.tone) == (2, 'warm')
+    decision = decide(state(level=2, observation=seen(result='partial', affect='frustrated'), last_move='formula_reminder'))
+    assert (decision.level, decision.tone) == (2, 'warm')
+
+
+def test_confusion_changes_only_the_tone():
+    assert (decide(state(observation=seen(affect='confused'))).tone, decide(state()).tone) == ('warm', 'neutral')
+    assert decide(state(level=2, observation=seen(affect='confused'))).level == 3
 
 
 def test_snapshot_is_json_ready():
     assert decide(state()).assistance == 2
     assert state().snapshot()['observation']['intent'] == 'attempt'
+
+
+# Scripted students: each message goes through decide(), then the session is updated as finish_turn does.
+
+def play(script, **start):
+    current, moves = state(**start), []
+    for intent, observation, changes in script:
+        current = replace(current, intent=intent, observation=observation, **changes)
+        decision = decide(current)
+        moves.append((decision.move, decision.level))
+        streak = 0 if decision.streak == 'reset' else current.no_progress_streak + (decision.streak == 'increase')
+        current = replace(current, level=decision.level, no_progress_streak=streak, turn_count=current.turn_count + 1,
+                          last_move=decision.move, mistakes_remaining=current.mistakes_remaining - decision.next_mistake)
+    return moves
+
+
+def say(observation, intent='message', **changes):
+    return intent, observation, changes
+
+
+def test_a_student_who_keeps_asking_gets_the_solution_only_after_a_worked_step():
+    moves = play([say(seen('asks_for_answer', 'none'))] * 6)
+    assert moves == [('formula_reminder', 2), ('similar_example', 3), ('worked_step', 4),
+                     ('full_solution', 5), ('invite_resubmit', 5), ('invite_resubmit', 5)]
+
+
+def test_show_step_then_asking_reveals_the_solution():
+    moves = play([say(None, intent='show_step'), say(seen('asks_for_answer', 'none'))])
+    assert moves == [('worked_step', 4), ('full_solution', 5)]
+
+
+def test_a_student_who_never_tries_reaches_the_solution_only_at_the_turn_cap():
+    moves = play([say(seen(result='none'))] * (TURN_CAP + 1))
+    assert moves[:4] == [('formula_reminder', 2), ('similar_example', 3), ('worked_step', 4), ('worked_step', 4)]
+    assert [move for move, _ in moves].index('full_solution') == TURN_CAP
+
+
+def test_a_frustrated_student_gets_one_extra_level_only_once():
+    moves = play([say(seen(affect='frustrated'))] * 4)
+    assert moves == [('similar_example', 3), ('worked_step', 4), ('worked_step', 4), ('worked_step', 4)]
+
+
+def test_a_strong_student_with_a_slip_starts_with_a_question():
+    moves = play([say(seen()), say(seen(result='correct'))], mistake_type='calculation', **STRONG)
+    assert moves == [('ask_question', 1), ('invite_resubmit', 1)]
+
+
+def test_every_mistake_starts_from_its_own_type_and_skill():
+    moves = play([
+        say(seen()),
+        say(seen(result='correct')),
+        say(seen(), mistake_type='conceptual', **WEAK),
+        say(seen(result='correct')),
+        say(seen(), mistake_type='reading', mastery=None, confidence=0.0),
+    ], mistake_type='calculation', mistakes_remaining=2, **STRONG)
+    assert moves == [('ask_question', 1), ('ask_question', 0), ('similar_example', 3),
+                     ('ask_question', 0), ('ask_question', 1)]
