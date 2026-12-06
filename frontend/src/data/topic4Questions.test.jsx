@@ -53,3 +53,13 @@ test('every Topic 4 question content block renders cleanly', () => {
     }
   }
 })
+
+test('the October/November 2023 scale drawing keeps its north label inside the diagram', () => {
+  const question = getTopicQuestions('4').find((item) => item.id === '4024-w23-11-t4-q12')
+  const diagram = question.prompt.find((block) => block.id === 'q12-scale-drawing')
+  const northLabels = diagram.elements.filter((element) => element.type === 'label' && element.text === 'North')
+
+  expect(northLabels).toHaveLength(2)
+  expect(Math.min(...northLabels.map((label) => label.at[1]))).toBeGreaterThanOrEqual(12)
+  expect(diagram.elements.find((element) => element.type === 'label' && element.text.startsWith('Scale')).at[1]).toBeLessThan(diagram.view_box[3])
+})
