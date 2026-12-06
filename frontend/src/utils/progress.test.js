@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  continueQuestion, focusArea, focusSubtopic, latestReviewsByPart, practiceDays, questionProgress, relativeDay, responsesByPart,
+  continueQuestion, focusArea, focusSubtopic, latestReviewsByPart, marksBreakdown, practiceDays, questionProgress, relativeDay, responsesByPart,
   shortSkill, skillsToWorkOn, subtopicStats, suggestQuestions, summariseProgress,
 } from './progress.js'
 
@@ -155,3 +155,21 @@ test('long skill descriptions are shortened at a word boundary', () => {
     'Solve linear equations in one unknown, including…')
   assert.equal(shortSkill(undefined), '')
 })
+
+test('marks are broken down by help, difficulty and paper type', () => {
+  const paper = (calculatorAllowed) => ({ paper: { calculatorAllowed } })
+  const set = [
+    { id: 'm1', subtopicCodes: ['2.1'], difficulty: { label: 'easy' }, ...paper(false), parts: [{ id: 'm1-a', marks: 2 }, { id: 'm1-b', marks: 2 }] },
+    { id: 'm2', subtopicCodes: ['2.1'], difficulty: { label: 'hard' }, ...paper(true), parts: [{ id: 'm2-a', marks: 2 }] },
+    { id: 'm3', subtopicCodes: ['2.1'], parts: [{ id: 'm3-a', marks: 2 }] },
+  ]
+  const reviews = latestReviewsByPart([review('m1-a', 2), review('m1-b', 1, { independent: false }), review('m2-a', 0),
+    review('m3-a', 2, { status: 'failed' })])
+  const [help, difficulty, byPaper] = marksBreakdown(set, reviews)
+  assert.deepEqual(help.rows, [{ key: 'own', label: 'On your own', checked: 2, average: 50 }, { key: 'helped', label: 'With help', checked: 1, average: 50 }])
+  // Only kinds with a checked answer are listed.
+  assert.deepEqual(difficulty.rows.map((row) => [row.key, row.checked, row.average]), [['easy', 2, 75], ['hard', 1, 0]])
+  assert.deepEqual(byPaper.rows.map((row) => [row.label, row.average]), [['No calculator', 75], ['Calculator', 0]])
+  assert.deepEqual(marksBreakdown(set, new Map()), [])
+})
+

@@ -14,6 +14,8 @@ from backend.app.ai import gateway
 from backend.app.ai.providers import fake_provider
 from backend.app.ai.types import BudgetExceeded, LLMRequest, ProviderTimeout
 from backend.app.services import assessments as assessment_service, learning, task_queue, uploads
+from backend.app.services import tutoring as tutoring_service
+from backend.app.tutoring import bandit
 from backend.app.tutoring.part_context import build_part_context
 from helpers import save, user, user_id
 
@@ -413,3 +415,107 @@ def test_waiting_request_returns_the_finished_assessment(client):
     before = calls(connection, 'marker')
     again = http.post(f'/api/v1/me/responses/{PART}/assessments?wait=true', headers=headers, json={'expected_revision': 1})
     assert again.status_code == 200 and again.json()['id'] == body['id'] and calls(connection, 'marker') == before
+
+
+def decision_row(connection, turn_id):
+    row = connection.execute('''select level, approach_default, approach_alternative, chosen, chance, data_source,
+            policy_version, bandit_version, skill_category, mistake_type, mistake_index, assessment_id is not null,
+            score, score_source, closed_at is not null
+        from math_mate.tutor_bandit_decisions where turn_id = %s''', (turn_id,)).fetchone()
+    if row is None:
+        return None
+    keys = ('level', 'default', 'alternative', 'chosen', 'chance', 'source', 'policy', 'bandit', 'skill',
+            'mistake_type', 'mistake_index', 'has_assessment', 'score', 'score_source', 'closed')
+    return dict(zip(keys, row))
+
+
+def open_decisions(connection, owner):
+    return connection.execute('''select count(*) from math_mate.tutor_bandit_decisions
+        where user_id = %s and closed_at is null''', (owner,)).fetchone()[0]
+
+
+def turn_policy(connection, turn_id):
+    return connection.execute('select policy_version from math_mate.tutor_turns where id = %s', (turn_id,)).fetchone()[0]
+
+
+def test_the_bandit_logs_scores_and_learns_from_its_choices(client, monkeypatch):
+    http, connection = client
+    monkeypatch.setenv('MATH_MATE_BANDIT', 'on')
+    # Stored as real inside this rolled-back test, so the scoreboard read can be checked.
+    monkeypatch.setattr(tutoring_service, 'data_source', lambda owner: 'real')
+    boards, real_apply = [], bandit.apply
+    monkeypatch.setattr(bandit, 'apply', lambda decision, state, board, rng=None:
+                        boards.append(board) or real_apply(decision, state, board, rng))
+    headers = user(http)
+    owner = user_id(connection, headers)
+    save(http, headers, PART, WRONG)
+    assess(http, headers, 1)
+
+    # First help through the Hint button at level 2: the bandit chooses between the two level 2 approaches.
+    hint = turn(http, headers, 'Please give me one small hint.', 'hint').json()
+    first = decision_row(connection, hint['id'])
+    assert hint['teaching_move'] == first['chosen'] in ('formula_reminder', 'small_hint')
+    assert {key: first[key] for key in ('level', 'default', 'alternative', 'source', 'policy', 'bandit', 'skill',
+                                        'mistake_type', 'mistake_index', 'has_assessment', 'score', 'closed')} == {
+        'level': 2, 'default': 'formula_reminder', 'alternative': 'small_hint', 'source': 'real',
+        'policy': 'policy-v5-bandit', 'bandit': bandit.BANDIT_VERSION, 'skill': 'too_early',
+        'mistake_type': 'method', 'mistake_index': 0, 'has_assessment': True, 'score': None, 'closed': False}
+    assert Decimal('0.2') <= first['chance'] <= Decimal('0.8')
+    assert turn_policy(connection, hint['id']) == 'policy-v5-bandit'
+
+    # A wrong attempt scores that choice 0 and the next help (level 3) is a new open decision.
+    wrong = turn(http, headers, 'I think p = 300').json()
+    assert decision_row(connection, hint['id'])['score'] == 0 and decision_row(connection, hint['id'])['score_source'] == 'listener'
+    second = decision_row(connection, wrong['id'])
+    assert (second['level'], second['default'], second['alternative']) == (3, 'similar_example', 'explain_concept')
+    assert wrong['teaching_move'] == second['chosen'] and open_decisions(connection, owner) == 1
+
+    # A question waits: no score, no new decision. The scoreboard now holds the first, real result.
+    question = turn(http, headers, 'Why does that work?').json()
+    assert question['teaching_move'] == 'explain_concept' and decision_row(connection, question['id']) is None
+    assert decision_row(connection, wrong['id'])['closed'] is False
+    wins, losses = boards[-1][(2, first['chosen'])]
+    assert losses >= 1
+
+    # Checking the work before chatting again lets the Marker score the open decision.
+    revision = save(http, headers, PART, RIGHT, 1).json()['revision']
+    assert assess(http, headers, revision).status_code == 202
+    settled = decision_row(connection, wrong['id'])
+    assert (settled['score'], settled['score_source'], settled['closed']) == (1, 'marker', True)
+    assert open_decisions(connection, owner) == 0
+
+
+def test_with_the_bandit_off_nothing_is_logged_but_open_decisions_still_settle(client, monkeypatch):
+    http, connection = client
+    headers = user(http)
+    owner = user_id(connection, headers)
+    save(http, headers, PART, WRONG)
+    assess(http, headers, 1)
+
+    off = turn(http, headers, 'Please give me one small hint.', 'hint').json()
+    assert (off['teaching_move'], decision_row(connection, off['id'])) == ('formula_reminder', None)
+    assert turn_policy(connection, off['id']) == 'policy-v4'
+
+    monkeypatch.setenv('MATH_MATE_BANDIT', 'on')
+    on = turn(http, headers, 'I think p = 300').json()
+    logged = decision_row(connection, on['id'])
+    assert (logged['level'], logged['source'], logged['closed']) == (3, 'test', False)   # fake AI: test data
+
+    # Switched off again: the rules decide, and the Hint press still scores the open choice 0.
+    monkeypatch.delenv('MATH_MATE_BANDIT')
+    again = turn(http, headers, 'Another hint please.', 'hint').json()
+    assert again['teaching_move'] == 'worked_step' and decision_row(connection, again['id']) is None
+    assert (decision_row(connection, on['id'])['score'], decision_row(connection, on['id'])['closed']) == (0, True)
+
+    # On at level 4: the choice is between the worked step and the completion step.
+    monkeypatch.setenv('MATH_MATE_BANDIT', 'on')
+    stuck = turn(http, headers, 'I still get p = 300').json()
+    top = decision_row(connection, stuck['id'])
+    assert (top['level'], top['default'], top['alternative']) == (4, 'worked_step', 'completion_step')
+    assert stuck['teaching_move'] == top['chosen']
+
+    # Still wrong after checking: the Marker scores 0, and the new mistake starts a fresh ladder.
+    revision = save(http, headers, PART, '5p + 600 = 910\n5p = 1510\np = 302', 1).json()['revision']
+    assess(http, headers, revision)
+    assert (decision_row(connection, stuck['id'])['score'], decision_row(connection, stuck['id'])['score_source']) == (0, 'marker')
+    assert open_decisions(connection, owner) == 0

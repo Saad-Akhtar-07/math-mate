@@ -20,6 +20,18 @@ Playback works around Chrome's speech bugs: segments are at most 160 characters,
 
 Voice tests mock Chrome recognition and device speech. A small local semantic test runs the packaged speech rules against nested synthetic LaTeX; it makes no network or paid-AI request.
 
+## Layout and navigation
+
+`components/AppNav.jsx` is the navigation for every screen except the practice workspace, which keeps its own slim header. It is a sidebar from 1100px, a narrow rail of icons with labels from 721px to 1099px, and a top bar with three bottom tabs on phones. It holds the three destinations, the practice streak and an account menu with the theme switch and sign out.
+
+Colours, strand colours for topics, the streak colour and the filled "next thing to do" panel are tokens in `theme.css`. `ui.css` holds the shared loading and motion pieces: the skeleton (`.sk`), the content entrance (`.rise`), the page loader, typing dots and the indeterminate progress line. A loading placeholder mirrors the layout it stands for, and all movement stops under `prefers-reduced-motion`.
+
+## All-topics summary, streak and cached progress
+
+`hooks/useOverview.js` loads `GET /me/overview`: progress for every topic, the days practised and repeated mistakes. Home opens the topic practised most recently and shows the syllabus map and a mistake to watch; the navigation shows the streak; Progress shows the streak calendar, totals across topics and the mistakes. `utils/streak.js` works the streak out from the practised days, and `utils/topics.js` holds the topic helpers. When the summary cannot be loaded the hook returns `null` and each screen falls back to what one topic can tell it: Home opens the first topic with questions, and the streak and totals are left out rather than guessed.
+
+`api/progressCache.js` keeps the last progress responses in memory for the tab. A screen shows the saved copy at once and refreshes it in the background, so moving between Home, Practice and Progress does not show placeholders each time. The copy is dropped when the signed-in account changes and is never written to disk.
+
 ## Skill levels and suggestions
 
 The dashboard response includes the backend learner model's skill estimates for the topic: one per syllabus outcome and one per subtopic. The browser never computes mastery itself. `utils/progress.js` uses the estimates to choose the focus area (the weakest trusted skill, otherwise the lowest average mark) and a suggested question whose parts' `outcomeCodes` include that skill. A level is shown only once the backend sends one; before that the page says "Too early to tell".
@@ -51,12 +63,12 @@ frontend/src/
 | --- | --- | --- |
 | `/sign-in`, `/sign-up` | Auth pages | Account access and email verification |
 | `/forgot-password`, `/reset-password` | Auth pages | Password recovery |
-| `/` | Home | Continue work, suggestions and recent activity |
+| `/` | Home | Continue work, suggestions, the week and the syllabus map |
 | `/practice` | Redirect | Opens the first topic containing questions |
 | `/topic/:topicNumber` | Practice | Topic overview and subtopic progress |
 | `/topic/:topicNumber/:subtopicNumber` | Subtopic | Filtered question list |
 | `/topic/:topicNumber/practice` | Question practice | Answers, uploads, marking and tutor workspace |
-| `/progress` | Progress | Results, skill levels, weak areas and recent attempts |
+| `/progress` | Progress | Streak, totals, mistakes to watch, then one topic's results, skill levels and recent attempts |
 
 All student routes require a valid Supabase session. Vercel rewrites direct browser requests to `index.html`, and React Router chooses the screen.
 

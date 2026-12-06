@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import {
-  firstOpenPart, groupParts, helpLevel, latestReview, partStatus, previewText, wasAssisted,
+  firstOpenPart, groupParts, helpLevel, latestReview, MOVE_ASSISTANCE, partStatus, previewText, TEACHING_MOVE_LABELS,
+  wasAssisted,
 } from './workspace.js'
 
 const block = (content) => ({ type: 'paragraph', content })
@@ -107,6 +108,15 @@ test('help level resets after full marks', () => {
   assert.deepEqual(helpLevel(turns, [], 'p'), { level: 4, move: 'worked_step' })
   assert.deepEqual(helpLevel(turns, [review({ marks_awarded: 2 })], 'p'), { level: 2, move: 'small_hint' })
   assert.deepEqual(helpLevel([], [], 'p'), { level: 0, move: null })
+})
+
+test('the alternative approaches show a label and the same help level as the rule moves', () => {
+  for (const move of Object.keys(MOVE_ASSISTANCE)) assert.ok(TEACHING_MOVE_LABELS[move], move)
+  assert.equal(MOVE_ASSISTANCE.talk_through, MOVE_ASSISTANCE.ask_question)
+  assert.equal(MOVE_ASSISTANCE.completion_step, MOVE_ASSISTANCE.worked_step)
+  assert.deepEqual(helpLevel([turn({ teaching_move: 'completion_step' })], [], 'p'), { level: 4, move: 'completion_step' })
+  const checked = review({ created_at: '2026-10-19T10:00:00Z' })
+  assert.equal(wasAssisted([turn({ teaching_move: 'talk_through' })], 'p', checked), true)
 })
 
 test('the first part without full marks opens first', () => {

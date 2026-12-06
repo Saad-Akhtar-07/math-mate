@@ -5,6 +5,7 @@
 - The `math_mate` database schema is for the backend. Never place the PostgreSQL password or connection details in `frontend/` or commit `.env`.
 - Add schema changes as new SQL migrations and update the schema document. Do not change the remote schema only through the dashboard.
 - Supabase PostgreSQL is the project's only database. Apply migrations with `python -m backend.scripts.migrate --apply`; do not create a second local PostgreSQL schema or copy user data elsewhere.
+- `docs/srs/` is source material for the Software Requirements Specification: numbered requirements with status and traceability. Start with `docs/srs/README.md`. When a change alters the learner model (BKT), tutoring policy or bandit, update `docs/srs/adaptive-tutoring.md` in the same piece of work.
 - `docs/backend-guide.html` is the owner's plain-language picture of the backend: simple component diagrams, no file or function names. After any backend feature that changes how components interact or what student memory holds, update the affected diagram and add a line to "What changed", in the same piece of work.
 
 ## Paid AI testing budget

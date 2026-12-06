@@ -1,6 +1,6 @@
 # Tutoring policy improvement plan
 
-Status: agreed direction. **Phase 1 is implemented as `policy-v4`** (6 Dec 2026, tested with mocks only). Phases 2–5 are not built yet.
+Status: agreed direction. **Phase 1 is implemented as `policy-v4`** and **Phase 2 is built as `bandit-v1` (label `policy-v5-bandit`)**, switched off by default (6 Dec 2026, tested with mocks only). Phases 3–5 are not built yet.
 
 ## Summary
 
@@ -186,6 +186,35 @@ The scoreboard is rebuilt from these rows, the same way BKT state is rebuilt fro
 
 Scripted test students with a **planted answer**, for example "at level 2, the formula reminder works 80% of the time and the small hint 40%". The test passes only if the bandit finds the planted winner and every safety limit holds. The report can also show **how many decisions** the bandit needed to find it.
 
+Results so far (`backend/tests/test_bandit.py`, fake AI, 0 live AI requests). The planted winner is always the **alternative**, so a bandit stuck on the rule default would fail.
+- 80% vs 40% at level 2: the winner reached its 80% limit within 2–30 decisions (8 random seeds).
+- 70% vs 40% at level 4: within 2–65 decisions.
+- 70% vs 50% at level 2 (a smaller difference): within 2–105 decisions.
+- With no real difference, both approaches kept being tried.
+- Scripted students (keeps asking, never tries, frustrated, presses Hint, partial then stuck, several mistakes) get **exactly the same levels, help amounts, full-solution timing and turn cap** with the bandit on as with the rules alone.
+- Deliberately breaking each safety rule in memory (no 20% floor, bandit offered a button's promise, bandit changing the level, wrong stored chance, and so on) made the tests fail every time.
+
+**Live check (6 Dec 2026, owner-approved batch of up to 10 requests).** Run on the owner's account (listed as test data) through the Docker app, with `deepseek-flash`, no retries and no regeneration in the harness.
+- **App flow:** wrong answer → Hint → wrong attempt in chat → corrected answer. 5 requests (2 Marker, 1 Listener, 2 reply writer).
+  - The BKT category (weak) was read, and the Hint button correctly capped first help at level 2.
+  - The bandit chose at levels 2 and 3 with a 50% chance (empty scoreboard), and its rows were stored as `test`.
+  - The Listener scored the hint choice 0, and the Marker scored the level 3 choice 1 when the corrected work was checked.
+  - BKT recorded the first attempt as independent and the second as assisted.
+- **New moves:** one request each for "Finish the step" and "Explain your step", using the real Marker mistake. Both followed their instructions, and neither revealed the answer.
+- **Usage:** 7 requests in total, $0.0028. Inputs were about 1,000–1,600 tokens; outputs 36–392 tokens (the Marker also used 94–198 reasoning tokens). The other 3 approved requests were not used.
+- **To watch:** in this single sample, the formula reminder applied the rule to the student's own numbers, which its instruction forbids. If that happens often, the two level-2 approaches would not give equal help. Check it again with more real replies before trusting level-2 results.
+
+### Decisions made while building Step 3 (agreed 6 Dec 2026)
+
+- **Partial progress: the bandit chooses.** The partial result already gives the previous approach 0.5. A forced switch would be a choice with no real alternative, which can't be used in the fair comparison. With the bandit off, Phase 1's switch rule returns.
+- **Check work first: the Marker scores.** If the student presses Check work before their next chat attempt, the open decision is scored by the Marker. All of that mistake's lost marks won back scores 1, some 0.5, none 0, and full marks scores 1. Step 2 showed students fixing their work and resubmitting, and the Marker is the more trustworthy judge.
+- **Hint or Show step before trying scores 0**, like asking for the answer. The Explain button waits, like a question.
+- **The Listener couldn't classify an attempt:** the decision is closed without a score, never guessed.
+- **A Hint press at level 1 keeps the guiding question.** "Explain how you did that step" is not a hint.
+- **Test traffic:** turns with the fake AI and team accounts listed in a server-only setting are stored as `test` and never counted on the scoreboard.
+- **"Finish the step" keeps the answer-leak check**, unlike the worked step. It sees the lost marking points, but must leave the last part to the student.
+- **How the chance is worked out:** the exact chance that Thompson sampling would pick the alternative is calculated (not sampled), limited to 20–80%, then used for one random draw. The stored chance is exactly the one used, and can be recomputed from the scoreboard.
+
 ---
 
 ## 5. Phase 3: AI warm start (fills the empty scoreboard)
@@ -265,15 +294,33 @@ Because the chance of every choice is stored, the approaches can be compared fai
 
 ## 9. Order of work
 
-| Step | Work |
-|---|---|
-| 1 | Policy v4 (F1–F5), tests, scripted students, update the backend guide |
-| 2 | Check the Listener's correct / partial / incorrect labels against Marker results on existing data. The score depends on them. |
-| 3 | New level 1 and level 4 approaches, the decision log migration, the bandit, tests with a planted answer |
-| 4 | AI warm start: approved pilot (about 30 calls), then the approved full batch (about 480 calls) |
-| 5 | Real students on. Monitoring report. |
-| 6 | Personalise (Phase 5) when there is enough data |
-| 7 | Evaluation (planned for March–April 2027) |
+| Step | Work | Status |
+|---|---|---|
+| 1 | Policy v4 (F1–F5), tests, scripted students, update the backend guide. Also: the reply writer now sees the next mistake when the tutor moves on. | **Done** (6 Dec 2026) |
+| 2 | Check the Listener's correct / partial / incorrect labels against Marker results on existing data. The score depends on them. | **Done** (6 Dec 2026): too little data to judge, see below |
+| 3 | New level 1 and level 4 approaches, the decision log migration, the bandit, tests with a planted answer | **Done** (6 Dec 2026): migration applied; connected to the tutor behind `MATH_MATE_BANDIT` (off by default); tested with mocks and rollback-only database tests, 0 live AI requests |
+| 4 | AI warm start: approved pilot (about 30 calls), then the approved full batch (about 480 calls). Optional: with no data the bandit starts at 50/50, which is safe because both approaches give equal help. | **Next** (needs budget approval) |
+| 5 | Real students on. Monitoring report. | To do |
+| 6 | Personalise (Phase 5) when there is enough data | To do |
+| 7 | Evaluation (planned for March–April 2027) | To do |
+
+### Step 2 result (6 Dec 2026, read-only queries, 0 AI calls)
+
+Each Listener attempt label was paired with the next Marker result on the same question part. "Agrees" means the Marker later gave back the marks that the judged mistake had lost (or gave full marks).
+
+- The database holds only **5 labelled attempts** (2 correct, 1 partial, 2 incorrect), all from **one account**.
+- **2 of 2 checkable labels agreed.** In both cases the Listener said "correct", the student resubmitted straight away, and the Marker gave full marks.
+- **Partial and incorrect could not be checked.** One "incorrect" was never followed by a resubmission. In the other chat the labels went incorrect → partial → correct before the student resubmitted, so only the last label described the work the Marker saw. That sequence is what we would expect.
+- **Conclusion:** no sign of a problem, but far too little data to trust the labels yet (2 of 2 is compatible with anything from about 16% to 100% agreement). The check must run again on real use, so Step 3 stores which Marker result and which mistake each bandit decision is about. Step 5's monitoring report then shows this agreement rate directly.
+
+### Notes for whoever builds Step 3
+
+- The bandit chooses **only** between the two approaches at the level the policy already picked. It sits where the policy currently makes its fixed level 2 and level 3 choice. It never changes the level, the full solution, the 15-turn cap or what a help button promises.
+- Partial progress currently switches to the other approach at the same level. Decide whether the bandit or this rule wins at that moment, and write the choice down.
+- The new level 1 and level 4 moves each need a reply-writer instruction, a fallback text, a matching help amount (assistance) in the policy and the frontend copy of that table, and answer-leak tests.
+- The decision log is a new SQL migration. Update `docs/schema.md`, apply it with `python -m backend.scripts.migrate --apply`, and add a new policy version label.
+- Follow the paid-AI budget rules in `AGENTS.md`. The bandit itself must make no AI calls, and all tests use the fake AI.
+- Update the backend guide diagram and its "What changed" list in the same piece of work.
 
 ## 10. Open questions
 

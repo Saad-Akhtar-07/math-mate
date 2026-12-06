@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { clearProgressCache } from '../api/progressCache.js'
 import QuestionPracticePage from '../pages/QuestionPracticePage.jsx'
 import PracticePage from '../pages/PracticePage.jsx'
 
@@ -38,6 +39,7 @@ function renderWorkspace(path = '/topic/8/practice') {
 
 beforeEach(() => {
   localStorage.clear()
+  clearProgressCache()
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   Element.prototype.scrollIntoView = vi.fn()
 })

@@ -36,6 +36,35 @@
   --bad: #b3392a;
   --bad-soft: #fbe7e2;
 
+  /* Streak and celebration: the one warm accent. */
+  --flame: #e8590c;
+  --flame-soft: #fdeadd;
+  --flame-on-soft: #a8380a;
+
+  /* Syllabus strands. Each topic takes its strand's colour: a solid for icons and bars,
+     a soft tint for tiles, and an ink for text on the tint. */
+  --strand-number: #2f6fdb;
+  --strand-number-soft: #e3edfc;
+  --strand-number-ink: #1d4fa8;
+  --strand-algebra: #7c4ddb;
+  --strand-algebra-soft: #eee7fc;
+  --strand-algebra-ink: #5b32b0;
+  --strand-shape: #0e8f83;
+  --strand-shape-soft: #dcf3f0;
+  --strand-shape-ink: #0a665d;
+  --strand-data: #d1640f;
+  --strand-data-soft: #fcebdc;
+  --strand-data-ink: #9c4708;
+
+  /* The one filled panel on a page (the next thing to do). */
+  --hero: #2a39b8;
+  --hero-line: rgba(255, 255, 255, .09);
+  --hero-ink: #ffffff;
+  --hero-ink-2: #d5d9f6;
+  --hero-chip: rgba(255, 255, 255, .14);
+  --hero-button: #ffffff;
+  --hero-button-ink: #2433a8;
+
   /* Question diagrams and graphs */
   --diagram-ink: #1a1c29;
   --diagram-muted: #7d8191;
@@ -43,6 +72,8 @@
   --diagram-paper: #ffffff;
 
   --shadow: 0 1px 2px rgba(26, 28, 41, .05), 0 10px 30px rgba(26, 28, 41, .06);
+  --shadow-sm: 0 1px 2px rgba(26, 28, 41, .06);
+  --shadow-pop: 0 4px 10px rgba(26, 28, 41, .08), 0 18px 44px rgba(26, 28, 41, .14);
   --overlay-shadow: rgba(26, 28, 41, .12);
 
   /* Type */
@@ -55,6 +86,8 @@
   --radius-lg: 18px;
   --radius-xl: 22px;
   --radius-pill: 999px;
+
+  --ease-out: cubic-bezier(.2, .7, .2, 1);
 
   color-scheme: light;
 }
@@ -86,12 +119,39 @@
   --bad: #f48e7d;
   --bad-soft: #341a19;
 
+  --flame: #ff9a52;
+  --flame-soft: #33200f;
+  --flame-on-soft: #ffbf8f;
+
+  --strand-number: #7fb0ff;
+  --strand-number-soft: #17263f;
+  --strand-number-ink: #a9c9ff;
+  --strand-algebra: #b79bff;
+  --strand-algebra-soft: #251c40;
+  --strand-algebra-ink: #cdb9ff;
+  --strand-shape: #4fd1c2;
+  --strand-shape-soft: #10302d;
+  --strand-shape-ink: #86e3d8;
+  --strand-data: #ffa860;
+  --strand-data-soft: #33200f;
+  --strand-data-ink: #ffc594;
+
+  --hero: #1d2254;
+  --hero-line: rgba(255, 255, 255, .06);
+  --hero-ink: #ecedf3;
+  --hero-ink-2: #b9bfe6;
+  --hero-chip: rgba(255, 255, 255, .1);
+  --hero-button: #8e9cff;
+  --hero-button-ink: #0f1016;
+
   --diagram-ink: #ecedf3;
   --diagram-muted: #9095a6;
   --diagram-grid: #2e3240;
   --diagram-paper: #171922;
 
   --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 10px 30px rgba(0, 0, 0, .25);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .3);
+  --shadow-pop: 0 4px 10px rgba(0, 0, 0, .35), 0 18px 44px rgba(0, 0, 0, .45);
   --overlay-shadow: rgba(0, 0, 0, .42);
 
   color-scheme: dark;

@@ -357,7 +357,14 @@ def finalize_assessment(assessment_id):
         snapshot = saved.get('_finalization') or {}
         session = None
         if snapshot.get('session_id'):
-            cursor.execute('select * from math_mate.tutor_sessions where id = %s for update',
+            # The open bandit decision (if any) and the lost marks of the mistake it was about ride along,
+            # so the Marker can score it when the student checked their work before chatting again.
+            cursor.execute('''select s.*, (select jsonb_build_object('id', d.id,
+                        'points_lost', a.result -> 'mistakes' -> d.mistake_index::int -> 'points_lost')
+                    from math_mate.tutor_bandit_decisions d
+                    left join math_mate.assessments a on a.id = d.assessment_id
+                    where d.session_id = s.id and d.closed_at is null) as open_decision
+                from math_mate.tutor_sessions s where s.id = %s for update of s''',
                            (snapshot['session_id'],))
             session = cursor.fetchone()
             if not session:
