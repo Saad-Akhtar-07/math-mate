@@ -231,6 +231,17 @@ test('retry remaining sends only failed and waiting photos with their original f
   expect(screen.queryByText(/compressed|KB/)).toBeNull()
 })
 
+test('removing a page clears its saved upload status but keeps the others', async () => {
+  workspace()
+  await selectPhotos([photo('first.jpg'), photo('second.jpg')])
+  await screen.findByText('2 of 2 photos saved')
+  fireEvent.click(screen.getByRole('button', { name: 'Remove first.jpg' }))
+  await screen.findByText('Page removed from this draft. Submitted answers keep their pages.')
+  expect(screen.getByText('1 of 1 photo saved')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Remove second.jpg' }))
+  await waitFor(() => expect(screen.queryByRole('region', { name: 'Photo uploads' })).toBeNull())
+})
+
 test('a lost success confirmation checks saved pages without uploading again', async () => {
   const normalUpload = uploadSolutionImage.getMockImplementation()
   uploadSolutionImage.mockImplementationOnce(async (...args) => {
