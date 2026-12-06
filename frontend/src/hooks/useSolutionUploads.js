@@ -172,6 +172,13 @@ export default function useSolutionUploads(options) {
     publish(partId, queueRef.current[partId].filter((candidate) => candidate.id !== itemId))
     return true
   }
-  return { queues, enqueue, retry, remove,
+  // After a page is removed, drop "Saved" entries whose photo is no longer attached.
+  const forgetRemoved = (partId, attachments = []) => {
+    const items = queueRef.current[partId] || []
+    const kept = new Set(attachments.map((page) => page.upload_sha256).filter(Boolean))
+    const next = items.filter((item) => item.status !== 'saved' || (item.fingerprint && kept.has(item.fingerprint)))
+    if (next.length !== items.length) publish(partId, next)
+  }
+  return { queues, enqueue, retry, remove, forgetRemoved,
     pendingCount: (partId) => (queueRef.current[partId] || []).filter(pending).length }
 }
