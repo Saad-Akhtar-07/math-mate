@@ -622,7 +622,8 @@ export default function QuestionPracticePage() {
       await persistAnswer(part.id, answersRef.current[part.id] || '')
       setSaveStates((current) => ({ ...current, [part.id]: 'saving' }))
       setSaveMessages((current) => ({ ...current, [part.id]: 'Removing page...' }))
-      await applyPageMutation(part.id, (revision) => removeSolutionImage(part.id, attachmentId, revision))
+      const response = await applyPageMutation(part.id, (revision) => removeSolutionImage(part.id, attachmentId, revision))
+      photoUploads.forgetRemoved(part.id, response.attachments)
       setSaveStates((current) => ({ ...current, [part.id]: 'saved' }))
       setSaveMessages((current) => ({ ...current, [part.id]: 'Page removed from this draft. Submitted answers keep their pages.' }))
     } catch (error) { pageMutationError(part.id, error) }
