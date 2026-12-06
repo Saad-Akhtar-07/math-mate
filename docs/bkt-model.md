@@ -51,7 +51,7 @@ A new student has no skill-state rows. On the first validated attempt for an out
 
 Every runtime reader treats a state as uncertain until it has repeated diagnostic observations. Runtime confidence is `n / (n + 2)`, where `n` counts independent and assisted Marker observations; after-solution repetitions do not increase diagnostic confidence. One observation therefore has confidence `0.333`, two have `0.500`, and six have `0.750`.
 
-A state is **trusted** at confidence `0.5` (two diagnostic observations). This one threshold is shared by the policy, the tutor's learner summary and the student's pages. A trusted state gets a level: `strong` at mastery ≥ 0.75, `developing` at ≥ 0.50, otherwise `weak`. An untrusted state is shown as "too early to tell" and never changes the starting help level.
+A state is **trusted** at confidence `0.5` (two diagnostic observations). This one threshold is shared by the policy, the tutor's learner summary and the student's pages. A trusted state gets a level: `strong` at mastery ≥ 0.75, `developing` at ≥ 0.50, otherwise `weak`. An untrusted state is shown as "too early to tell" and never changes the starting help level. Since `policy-v4` the tutor uses these same labels for every mistake: a weak skill starts a conceptual or method mistake at level 3, a strong skill starts a calculation or notation slip at level 1, and at level 3 weak or untrusted skills get a similar example first while developing or strong skills get an explanation first (see `docs/tutoring-policy-plan.md`).
 
 ## What the student sees
 
