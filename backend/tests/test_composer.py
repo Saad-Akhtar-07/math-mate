@@ -33,6 +33,22 @@ def test_context_grows_only_with_the_assistance_level(context):
     assert '"P0"' in solution and 'p=62' in solution
 
 
+def test_a_misreading_is_met_by_asking_to_reread_the_question(context):
+    reading = {**MISTAKE, 'type': 'reading'}
+    question = composer.build_messages(context, Decision('ask_question', 1, 'test'), reading, '', '', [], 'help')[1]['content']
+    assert composer.READING_NOTE in question
+    hint = composer.build_messages(context, Decision('small_hint', 2, 'test'), reading, '', '', [], 'help')[1]['content']
+    assert composer.READING_NOTE not in hint
+    assert composer.READING_NOTE not in messages(context, 'ask_question', 1)[1]['content']
+
+
+def test_moving_on_acknowledges_the_fix_only_then(context):
+    moving_on = Decision('ask_question', 0, 'step_fixed_next_mistake', next_mistake=True)
+    content = composer.build_messages(context, moving_on, MISTAKE, '', '', [], 'done')[1]['content']
+    assert composer.NEXT_MISTAKE_NOTE in content
+    assert composer.NEXT_MISTAKE_NOTE not in messages(context, 'ask_question', 1)[1]['content']
+
+
 def test_text_is_released_by_sentence_and_stopped_before_a_leak():
     tokens = ('p=62', '62')
     assert list(composer.safe_release(['Look at ', 'line 2. Then ', 'try again'], tokens, True)) == ['Look at line 2.', ' Then try again']

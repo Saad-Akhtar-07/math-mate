@@ -38,6 +38,7 @@ class TurnPlan:
     session: dict
     context: object
     mistake: dict | None
+    next_mistake: dict | None
     mistakes_remaining: int
     recent: list
     learner_card: str
@@ -186,12 +187,20 @@ def start_turn(part_id, body, owner):
         mastery, confidence = learning.outcome_state(profile, focus)
         plan = TurnPlan(
             owner=owner, part_id=part_id, turn=turn, session=session, context=context, mistake=mistake,
+            next_mistake=mistakes[index + 1] if index + 1 < len(mistakes) else None,
             mistakes_remaining=max(0, len(mistakes) - index - 1), recent=history['recent'],
             learner_card=learning.learner_card(profile, context),
             typed_work=row['typed_work'] or '', mastery=mastery, confidence=confidence,
             misconception_seen=learning.misconception_seen(profile, (mistake or {}).get('misconception_id')),
         )
     return plan
+
+
+def reply_mistake(plan, decision):
+    """The mistake the reply is about: when the tutor moves on, the next one, not the step just fixed."""
+    if decision.next_mistake and plan.next_mistake:
+        return plan.next_mistake
+    return plan.mistake
 
 
 def produce(plan, emit):
@@ -211,6 +220,7 @@ def produce(plan, emit):
         )
         decision = policy.decide(state)
         emit('start', serialize_turn({**turn, 'teaching_move': decision.move}, plan.part_id))
+        mistake = reply_mistake(plan, decision)
         if composer.needs_model(decision.move):
             # Values the student has already written may be confirmed; anything else is protected.
             tokens = without_student_text(context.final_answer_tokens, plan.typed_work, turn['learner_message'],
@@ -259,7 +269,7 @@ def finish_turn(plan, state, decision, observation, text):
                 'session': plan.session['id'], 'turn': plan.turn['id'],
                 'observation': Jsonb(observation.model_dump()) if observation else None,
                 'state': Jsonb(state.snapshot()), 'move': decision.move, 'reason': decision.reason,
-                'text': text[:2000] or composer.fallback_text(decision, plan.context, plan.mistake),
+                'text': text[:2000] or composer.fallback_text(decision, plan.context, reply_mistake(plan, decision)),
                 'prompt': prompt('composer').version if composer.needs_model(decision.move) else None})
         return serialize_turn(cursor.fetchone(), plan.part_id)
 

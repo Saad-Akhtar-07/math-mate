@@ -283,7 +283,7 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
       <text x="285" y="215" text-anchor="middle">from the marking</text>
       <rect class="box" x="390" y="176" width="150" height="50" rx="8"/>
       <text class="t" x="465" y="197" text-anchor="middle">Help so far</text>
-      <text x="465" y="215" text-anchor="middle">level, stuck turns</text>
+      <text x="465" y="215" text-anchor="middle">level, turns so far</text>
       <rect class="box mem" x="560" y="176" width="170" height="50" rx="8"/>
       <text class="t" x="645" y="197" text-anchor="middle">Student memory</text>
       <text x="645" y="215" text-anchor="middle">strong or weak here?</text>
@@ -304,7 +304,7 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
       <text x="728" y="306" class="lab pen">5 · Full solution</text>
     </svg>
     </div>
-    <figcaption>Help usually starts at level 2, or lower or higher depending on student memory. Each reply without progress moves one level up, and two if the student sounds frustrated. When a step is fixed, the tutor moves to the next mistake and starts low again. The full solution comes only after 15 messages, or when the student keeps asking for the answer after level 4. Below level 4 the Writer is never even shown the answer.</figcaption>
+    <figcaption>Help usually starts at level 2. Student memory and the kind of mistake move that start for every mistake: a weak skill with a misunderstanding starts at 3, a strong student's slip or a misread question starts at 1. Each reply without progress moves one level up. Frustration adds one extra level only on a mistake's first help; frustration and confusion otherwise change only the tone. When a step is fixed, the next mistake gets its own start. A student who keeps asking for the answer climbs one level per request and always sees one worked step before the full solution; the 15-message limit also shows it. Below level 4 the Writer is never even shown the answer.</figcaption>
   </figure>
 </section>
 
@@ -428,6 +428,8 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
   <span class="eyebrow">What changed</span>
   <h2>Backend updates</h2>
   <ol class="changes">
+    <li><time datetime="2026-12-06">6 Dec 2026</time><div><h3>The help ladder follows learning research</h3>
+      <p>The Decider now uses student memory for every mistake, not just the first, and reads the same weak, developing and strong levels the student sees. Asking again and again still reaches the full solution, but never skips the worked step. Frustration no longer pushes help up two levels on every message, and confusion now gets a gentler tone. A misread question is met by asking the student to read it again. Beginners get an example first at level 3; stronger students get an explanation first. When a step is fixed and another mistake remains, the Writer is now shown that next mistake, so its reply acknowledges the fix and points at the right line instead of the one just corrected. Each rule's research reason is recorded in the tutoring policy plan.</p></div></li>
     <li><time datetime="2026-12-05">5 Dec 2026</time><div><h3>Marking keeps up with a whole class</h3>
       <p>The Marker worker now checks up to eight students' work at the same time instead of two, so a class that submits together no longer waits in a long line. Work still waiting in the queue is no longer reported as failed after three minutes; it gets ten, and a job reported as interrupted is never marked later behind the student's back. If the queue stops answering, Check my work says so within seconds instead of hanging. The mark is saved with one database trip instead of three, and a brief database drop while saving it is retried rather than wasting the AI answer.</p></div></li>
     <li><time datetime="2026-12-05">5 Dec 2026</time><div><h3>Students now see their skill memory</h3>
