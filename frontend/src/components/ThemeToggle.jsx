@@ -6,7 +6,8 @@ function getInitialTheme() {
   return document.documentElement.dataset.theme || 'light'
 }
 
-export default function ThemeToggle() {
+/** The current theme and a way to switch it; shared by the workspace button and the account menu. */
+export function useTheme() {
   const [theme, setTheme] = useState(getInitialTheme)
   const nextTheme = theme === 'light' ? 'dark' : 'light'
 
@@ -18,16 +19,22 @@ export default function ThemeToggle() {
   }, [theme])
 
   // Saved only on an explicit choice; until then index.html follows the device setting.
-  const chooseTheme = () => {
+  const toggleTheme = () => {
     setTheme(nextTheme)
     try { localStorage.setItem('syllabus-theme', nextTheme) } catch { /* Theme still works for this session. */ }
   }
+
+  return { theme, nextTheme, toggleTheme }
+}
+
+export default function ThemeToggle() {
+  const { theme, nextTheme, toggleTheme } = useTheme()
 
   return (
     <button
       className="theme-toggle"
       type="button"
-      onClick={chooseTheme}
+      onClick={toggleTheme}
       aria-label={`Switch to ${nextTheme} mode`}
       title={`Switch to ${nextTheme} mode`}
     >

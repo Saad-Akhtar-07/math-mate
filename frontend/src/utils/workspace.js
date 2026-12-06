@@ -3,16 +3,18 @@
 // Assistance level of each teaching move, mirroring ASSISTANCE in backend/app/tutoring/policy.py.
 export const MOVE_ASSISTANCE = {
   check_understanding: 0, encourage: 0, redirect: 0, invite_resubmit: 0,
-  ask_question: 1, small_hint: 2, formula_reminder: 2,
-  explain_concept: 3, similar_example: 3, worked_step: 4, full_solution: 5,
+  ask_question: 1, talk_through: 1, small_hint: 2, formula_reminder: 2,
+  explain_concept: 3, similar_example: 3, worked_step: 4, completion_step: 4, full_solution: 5,
 }
 export const MAX_ASSISTANCE = 5
 
 export const TEACHING_MOVE_LABELS = {
   ask_question: 'Think it through',
+  talk_through: 'Explain your step',
   small_hint: 'Small hint',
   formula_reminder: 'Formula reminder',
   worked_step: 'One worked step',
+  completion_step: 'Finish the step',
   similar_example: 'Similar example',
   explain_concept: 'Concept explanation',
   check_understanding: 'Check your thinking',

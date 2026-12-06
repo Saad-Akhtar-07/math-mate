@@ -22,6 +22,8 @@ MIGRATIONS = (
     ('solution_files', '20261016010000_solution_images.sql'),
     ('assessments', '20261020000000_ai_tutoring.sql'),
     ('reserve_llm_call', '20261021000000_llm_call_reservation.sql'),
+    ('tutor_bandit_decisions', '20261206000000_tutor_bandit_decisions.sql'),
+    ('storage_deletions', '20261206010000_storage_deletion_queue.sql'),
 )
 
 
@@ -44,6 +46,8 @@ def no_paid_ai(request, monkeypatch):
         return
     monkeypatch.setenv('MATH_MATE_AI_PROVIDER', 'fake')
     monkeypatch.delenv('MATH_MATE_LIVE_AI_TEST', raising=False)
+    # Tutoring tests expect the policy-v4 rules unless a test switches the bandit on itself.
+    monkeypatch.delenv('MATH_MATE_BANDIT', raising=False)
     reset_fake_provider()
 
     def blocked(_transport, outgoing):

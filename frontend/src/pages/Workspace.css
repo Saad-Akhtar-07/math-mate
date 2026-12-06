@@ -30,7 +30,7 @@
 
 /* Body: question column and tutor column */
 .ws-body { flex: 1 1 auto; min-height: 0; display: flex; }
-.ws-question { position: relative; flex: 1 1 0; min-width: 0; overflow-y: auto; }
+.ws-question { position: relative; flex: 1 1 0; min-width: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .ws-question:focus { outline: none; }
 .ws-question-inner { max-width: 780px; margin: 0 auto; padding: 32px 40px 64px; display: flex; flex-direction: column; gap: 22px; }
 
@@ -106,25 +106,58 @@
 
 /* One compact visual-answer surface is shared by every standard graph/diagram. */
 .ws-visual-answer { margin: 12px 0 18px; border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface); overflow: hidden; }
-.ws-visual-choice { padding: 8px; display: flex; gap: 4px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
-.ws-visual-choice button, .ws-drawing-tools button { border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink-2); font: inherit; font-weight: 700; cursor: pointer; }
-.ws-visual-choice button { padding: 7px 11px; }
+/* Top row: how to answer on the left; Undo and Clear on the right, always in reach. */
+.ws-visual-head { padding: 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
+.ws-visual-choice, .ws-visual-actions { display: flex; gap: 4px; }
+.ws-visual-choice button, .ws-visual-actions button, .ws-drawing-tools button { border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink-2); font: inherit; font-weight: 700; cursor: pointer; }
+.ws-visual-choice button { min-height: 40px; padding: 7px 11px; }
+.ws-visual-actions button { width: 40px; height: 40px; display: inline-grid; place-items: center; }
+.ws-visual-actions button:hover:not(:disabled), .ws-drawing-tools button:hover:not(:disabled, .is-selected) { background: var(--surface-3); color: var(--ink); }
 .ws-visual-choice button.is-selected, .ws-drawing-tools button.is-selected { background: var(--brand-soft); color: var(--brand-on-soft); }
-.ws-visual-choice button:disabled, .ws-drawing-tools button:disabled { opacity: .45; cursor: not-allowed; }
-.ws-drawing-tools { padding: 6px 8px; display: flex; align-items: center; gap: 3px; overflow-x: auto; border-bottom: 1px solid var(--line); }
+.ws-visual-choice button:disabled, .ws-visual-actions button:disabled, .ws-drawing-tools button:disabled { opacity: .45; cursor: not-allowed; }
+.ws-drawing-tools { padding: 6px 8px; display: flex; align-items: center; gap: 3px; border-bottom: 1px solid var(--line); }
 .ws-drawing-tools button { min-width: 40px; min-height: 38px; padding: 5px 7px; display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; gap: 5px; }
 .ws-drawing-tools button span { font-size: 12px; }
-.ws-tool-spacer { flex: 1; }
-.ws-drawing-surface { padding: 8px; touch-action: none; user-select: none; }
-.ws-drawing-surface figure.diagram-block { margin: 0; border: 0; }
-.ws-drawing-surface svg { width: 100%; display: block; cursor: crosshair; }
+.ws-drawing-surface { position: relative; display: flex; overflow: hidden; touch-action: none; user-select: none; }
+.ws-drawing-surface.is-zoomable { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.ws-drawing-surface.is-erasing svg { cursor: cell; }
+/* Auto margins centre the drawing without cutting it off when zoomed past the edges. */
+.ws-drawing-stage { position: relative; flex: none; margin: auto; padding: 8px; }
+.ws-label-input { position: absolute; z-index: 2; width: 160px; height: 36px; padding: 0 10px; border: 2px solid var(--brand); border-radius: var(--radius-sm); transform: translate(-50%, -50%); background: var(--surface); color: var(--ink); font-size: 15px; box-shadow: var(--shadow-pop); }
+.ws-label-input:focus { outline: none; }
+.ws-visual-foot { padding: 2px 8px 8px 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.ws-visual-foot .ws-visual-help { flex: 1 1 220px; padding: 0; }
+.ws-canvas-controls { display: flex; gap: 4px; }
+.ws-canvas-controls button { min-width: 36px; height: 36px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); display: inline-flex; align-items: center; justify-content: center; gap: 5px; background: var(--surface); color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.ws-canvas-controls button:hover:not(:disabled) { border-color: var(--line-strong); color: var(--ink); }
+.ws-canvas-controls button.is-on { border-color: transparent; background: var(--brand-soft); color: var(--brand-on-soft); }
+.ws-canvas-controls button:disabled { opacity: .4; cursor: not-allowed; }
+/* Full screen: the whole editor covers the page, and the drawing takes the free space. */
+.ws-visual-answer.is-expanded { position: fixed; z-index: 80; inset: 0; margin: 0; border: 0; border-radius: 0; display: flex; flex-direction: column; }
+.ws-visual-answer.is-expanded .ws-drawing-surface { flex: 1 1 auto; min-height: 0; background: var(--surface-2); }
+.ws-visual-answer.is-expanded .ws-drawing-stage { background: var(--surface); }
+.ws-visual-answer.is-expanded .ws-visual-foot { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+/* The figure is a scroll container elsewhere. Inside the canvas it must not be, and the
+   no-scroll rule has to sit on the drawing itself, or a phone takes over the touch as a
+   scroll and cuts every stroke short. */
+.ws-drawing-surface figure.diagram-block { margin: 0; border: 0; overflow: visible; touch-action: none; }
+.ws-drawing-surface svg { width: 100%; display: block; cursor: crosshair; touch-action: none; }
 .ws-drawing-surface .student-visual-overlay > * { stroke-linecap: round; stroke-linejoin: round; }
-.ws-visual-help { margin: 0; padding: 0 12px 10px; color: var(--ink-3); font-size: 12px; }
+.ws-visual-help { margin: 0; padding: 0 12px 10px; color: var(--ink-3); font-size: 13px; }
+.ws-visual-help.is-warning { color: var(--part); font-weight: 700; }
 .ws-photo-primary { min-height: 110px; padding: 18px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .ws-photo-primary p { margin: 0; color: var(--ink-2); }
 
 @media (max-width: 600px) {
   .ws-drawing-tools button span { display: none; }
+  /* Six tools share the row evenly, each a full-size touch target. */
+  .ws-drawing-tools button { min-height: 44px; flex: 1 1 0; }
+  .ws-visual-actions button { width: 44px; height: 44px; }
+  /* Give the drawing every pixel the phone has. */
+  .ws-drawing-stage { padding: 4px 0; }
+  .ws-drawing-surface figure.diagram-block { padding: 4px 0; }
+  .ws-canvas-controls button { min-width: 44px; height: 44px; }
+  .ws-canvas-controls { width: 100%; justify-content: flex-end; }
   .ws-photo-primary { align-items: stretch; flex-direction: column; }
 }
 .ws-pages { display: flex; flex-direction: column; gap: 8px; }
@@ -147,6 +180,7 @@
 .ws-result.is-bad strong, .ws-result.is-bad > svg, .ws-result.is-bad .ws-result-icon { color: var(--bad); }
 .ws-result > svg { flex: none; }
 .ws-result-icon { width: 28px; height: 28px; flex: none; display: grid; place-items: center; }
+.ws-result-progress { flex: 1 1 100%; color: var(--brand); }
 .ws-result-actions { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* How it was marked: the working on ruled lines, marks in the left margin */
@@ -205,11 +239,10 @@
 
 /* Loading and empty states */
 .ws-placeholder { display: flex; flex-direction: column; gap: 14px; }
-.ws-skeleton { height: 16px; border-radius: 8px; background: linear-gradient(90deg, var(--surface-2), var(--surface-3), var(--surface-2)); background-size: 200% 100%; animation: ws-shimmer 1.4s ease-in-out infinite; }
+.ws-skeleton { height: 16px; border-radius: 8px; background: linear-gradient(90deg, var(--surface-2) 25%, var(--surface-3) 37%, var(--surface-2) 63%); background-size: 400% 100%; animation: sk-shimmer 1.5s ease infinite; }
 .ws-skeleton.is-short { width: 40%; }
 .ws-skeleton.is-title { width: 75%; height: 30px; }
 .ws-skeleton.is-box { height: 220px; border-radius: var(--radius-lg); }
-@keyframes ws-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 .ws-empty-card { margin-top: 40px; padding: 40px 28px; border: 1px solid var(--line); border-radius: var(--radius-xl); background: var(--surface); display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
 .ws-empty-card h1 { margin: 0; font-size: 24px; }
 .ws-empty-card p { margin: 0; color: var(--ink-2); }
@@ -230,6 +263,13 @@ html.is-resizing-tutor, html.is-resizing-tutor * { cursor: col-resize !important
 .ws-tutor-head { flex: none; padding: 12px 16px 12px 20px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); }
 .ws-tutor-avatar { width: 40px; height: 40px; flex: none; border-radius: 12px; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand-on-soft); font-family: var(--font-display); font-size: 15px; font-weight: 700; }
 .ws-tutor-avatar.is-large { width: 64px; height: 64px; border-radius: 20px; font-size: 22px; }
+/* The tutor's eyes move from side to side while it is reading or writing. */
+.tutor-mark { flex: none; }
+.tutor-mark.is-busy .tutor-mark-eyes { animation: tutor-mark-read 1.5s ease-in-out infinite; }
+@keyframes tutor-mark-read { 0%, 100% { transform: translateX(-1.1px); } 50% { transform: translateX(1.1px); } }
+/* A soft ring while the tutor is reading or writing. */
+.ws-tutor-avatar.is-busy { animation: ws-avatar-busy 1.6s ease-in-out infinite; }
+@keyframes ws-avatar-busy { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand) 40%, transparent); } 50% { box-shadow: 0 0 0 6px transparent; } }
 .ws-tutor-title { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
 .ws-tutor-title h2 { margin: 0; font-size: 18px; font-weight: 700; }
 .ws-tutor-title span { color: var(--ink-3); font-size: 13px; }
@@ -238,51 +278,70 @@ html.is-resizing-tutor, html.is-resizing-tutor * { cursor: col-resize !important
 .ws-voice-popover-head { padding-left: 4px; display: flex; align-items: center; justify-content: space-between; }
 .ws-voice-popover .tutor-voice-preferences { padding: 8px 4px 4px; border: 0; background: transparent; font-size: 14px; }
 
-.ws-help { flex: none; padding: 10px 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; border-bottom: 1px solid var(--line); background: var(--surface-2); font-size: 13px; }
+.ws-help { flex: none; padding: 9px 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--surface-2) 55%, var(--surface)); font-size: 13px; }
 .ws-help-name { color: var(--ink-2); font-weight: 700; }
 .ws-help-meter { display: flex; gap: 4px; }
-.ws-help-meter i { width: 22px; height: 6px; border-radius: var(--radius-pill); background: var(--line-strong); }
+.ws-help-meter i { width: 22px; height: 6px; border-radius: var(--radius-pill); background: var(--line-strong); transition: background-color 240ms; }
 .ws-help-meter i.is-on { background: var(--brand); }
 .ws-help-text { color: var(--ink-3); }
 
-.ws-thread { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 18px; }
+.ws-thread { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 20px; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .ws-tutor-empty { margin: auto; max-width: 360px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
 .ws-tutor-empty h3 { margin: 0; font-family: var(--font-display); font-size: 21px; line-height: 1.25; text-wrap: balance; }
 .ws-tutor-empty p { margin: 0; color: var(--ink-2); font-size: 15px; line-height: 1.6; }
+.ws-tutor-steps { width: 100%; margin: 6px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; text-align: left; }
+.ws-tutor-steps li { padding: 12px 14px; border-radius: var(--radius-md); display: flex; align-items: flex-start; gap: 12px; background: var(--surface-2); color: var(--ink); font-size: 15px; line-height: 1.45; }
+.ws-tutor-steps svg { flex: none; margin-top: 2px; color: var(--brand); }
+.ws-tutor-empty .ws-tutor-tip { color: var(--ink-3); font-size: 14px; }
 .ws-review-item, .ws-turn { display: flex; flex-direction: column; gap: 14px; }
-.ws-divider { margin: 0; display: flex; align-items: center; gap: 12px; color: var(--ink-3); font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.ws-divider { margin: 0; display: flex; align-items: center; gap: 12px; color: var(--ink-2); font-size: 13px; font-weight: 700; }
+.ws-divider span { padding: 4px 12px; border-radius: var(--radius-pill); background: var(--surface-2); }
+.ws-divider.is-good span { background: var(--good-soft); color: var(--good); }
+.ws-divider.is-part span { background: var(--part-soft); color: var(--part); }
+.ws-divider.is-bad span { background: var(--bad-soft); color: var(--bad); }
 .ws-divider::before, .ws-divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
-.ws-msg { max-width: 92%; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.ws-msg { max-width: 92%; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.ws-msg.is-arriving { animation: rise 260ms var(--ease-out) both; }
 .ws-msg.is-tutor { align-self: flex-start; }
 .ws-msg.is-student { align-self: flex-end; align-items: flex-end; max-width: 82%; }
-.ws-msg-label { color: var(--brand); font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.ws-msg-label { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: 13px; font-weight: 700; }
+.ws-msg-avatar { width: 26px; height: 26px; flex: none; border-radius: 9px; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand-on-soft); font-family: var(--font-display); font-size: 11px; font-weight: 700; }
 .ws-bubble { padding: 13px 16px; border-radius: 4px 18px 18px 18px; background: var(--surface-2); color: var(--ink); font-size: 16px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ws-msg.is-student .ws-bubble { border-radius: 18px 4px 18px 18px; background: var(--brand); color: var(--on-brand); }
 .ws-msg.is-error .ws-msg-label { color: var(--bad); }
+.ws-msg.is-error .ws-msg-avatar { background: var(--bad-soft); color: var(--bad); }
 .ws-msg.is-error .ws-bubble { background: var(--bad-soft); }
-.ws-thinking { display: flex; align-items: center; gap: 10px; color: var(--ink-2); white-space: normal; }
+.ws-thinking { display: flex; align-items: center; gap: 12px; color: var(--ink-2); white-space: normal; }
+.ws-thinking .dots { flex: none; color: var(--brand); }
 .ws-stream-text { display: inline; }
 .ws-stream-caret { width: 2px; height: 1em; margin-left: 3px; display: inline-block; vertical-align: -.12em; border-radius: 1px; background: currentColor; animation: ws-stream-caret 850ms steps(1, end) infinite; }
 @keyframes ws-stream-caret { 50% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .ws-stream-caret { display: none; animation: none; } }
-.ws-msg .voice-reply-actions { margin: 0; }
+/* Read aloud sits quietly under a reply instead of competing with it. */
+.ws-msg .voice-reply-actions { margin: -2px 0 0; font-size: 13px; }
+.ws-msg .voice-reply-actions button { min-height: 32px; padding: 0 8px; border-color: transparent; border-radius: var(--radius-sm); background: transparent; color: var(--ink-3); font-weight: 700; }
+.ws-msg .voice-reply-actions button:hover:not(:disabled) { background: var(--surface-2); color: var(--brand); }
+.ws-msg .voice-reply-actions.is-reading { border-left: 0; padding-left: 0; }
+.ws-msg .voice-reply-actions.is-reading button { background: var(--brand-soft); color: var(--brand-on-soft); }
 
 .ws-composer { flex: none; padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); }
 .ws-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.ws-chips button { min-height: 40px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: var(--radius-pill); display: inline-flex; align-items: center; gap: 7px; background: var(--surface); color: var(--ink); font-size: 14px; font-weight: 700; cursor: pointer; }
-.ws-chips button:hover:not(:disabled) { background: var(--surface-2); }
+.ws-chips button { min-height: 40px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: var(--radius-pill); display: inline-flex; align-items: center; gap: 7px; background: var(--surface); color: var(--ink); font-size: 14px; font-weight: 700; cursor: pointer; transition: border-color 140ms, background-color 140ms, color 140ms; }
+.ws-chips button svg { color: var(--brand); }
+.ws-chips button:hover:not(:disabled) { border-color: var(--brand); background: var(--brand-soft); color: var(--brand-on-soft); }
 .ws-chips button:disabled { opacity: .5; cursor: not-allowed; }
 .ws-composer .tutor-voice-input { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-2); color: var(--ink-2); font-size: 13px; }
 .ws-composer .voice-input-actions { align-items: center; }
 .ws-message-form { padding: 6px 6px 6px 14px; border: 1px solid var(--line-strong); border-radius: 16px; display: flex; align-items: flex-end; gap: 6px; background: var(--surface); }
 .ws-message-form:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
-.ws-message-form textarea { flex: 1 1 auto; min-width: 0; padding: 9px 0; border: 0; outline: 0; resize: none; background: transparent; color: var(--ink); font-size: 16px; line-height: 1.5; }
+.ws-message-form textarea { flex: 1 1 auto; min-width: 0; min-height: 44px; max-height: 148px; padding: 10px 0; border: 0; outline: 0; resize: none; overflow-y: auto; background: transparent; color: var(--ink); font-size: 16px; line-height: 1.5; scrollbar-width: thin; }
 .ws-message-form textarea::placeholder { color: var(--ink-3); }
 .voice-mic-button { min-width: 44px; height: 44px; flex: none; padding: 0 10px; border: 0; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; background: transparent; color: var(--ink-2); font-size: 13px; font-weight: 700; cursor: pointer; }
 .voice-mic-button:hover:not(:disabled) { background: var(--surface-2); color: var(--ink); }
 .voice-mic-button.is-recording { background: var(--bad-soft); color: var(--bad); }
 .voice-mic-button:disabled { opacity: .45; cursor: default; }
-.ws-send { width: 44px; height: 44px; flex: none; border: 0; border-radius: 12px; display: grid; place-items: center; background: var(--brand); color: var(--on-brand); cursor: pointer; }
+.ws-send { width: 44px; height: 44px; flex: none; border: 0; border-radius: 12px; display: grid; place-items: center; background: var(--brand); color: var(--on-brand); cursor: pointer; transition: background-color 140ms, transform 140ms var(--ease-out); }
+.ws-send:active:not(:disabled) { transform: scale(.94); }
 .ws-send:hover:not(:disabled) { background: var(--brand-hover); }
 .ws-send:disabled { background: var(--surface-3); color: var(--ink-3); cursor: not-allowed; }
 

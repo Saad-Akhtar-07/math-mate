@@ -1,4 +1,4 @@
-import { ArrowUp, BookOpen, Footprints, Lightbulb, LoaderCircle, Volume2, X } from 'lucide-react'
+import { ArrowUp, BookOpen, Check, Footprints, Lightbulb, MessagesSquare, PencilLine, Volume2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import useTutorSpeech from '../../hooks/useTutorSpeech.js'
 import useVoiceInput from '../../hooks/useVoiceInput.js'
@@ -6,6 +6,7 @@ import { MAX_ASSISTANCE, TEACHING_MOVE_LABELS } from '../../utils/workspace.js'
 import TutorText from '../TutorText.jsx'
 import { ReadAloud, VoiceInputStatus, VoiceMicButton, VoicePreferences, VoiceStatus } from '../TutorVoice.jsx'
 import StreamingTutorText from './StreamingTutorText.jsx'
+import TutorMark from './TutorMark.jsx'
 
 const isPending = (status) => status === 'pending' || status === 'processing'
 const MAX_MESSAGE_LENGTH = 1000
@@ -21,22 +22,39 @@ function ThinkingBubble({ text }) {
     const timer = setTimeout(() => setSlow(true), 10000)
     return () => clearTimeout(timer)
   }, [])
-  return <div className="ws-msg is-tutor">
-    <span className="ws-msg-label">Thinking</span>
-    <div className="ws-bubble ws-thinking"><LoaderCircle className="spin" size={16} aria-hidden="true" />
+  return <div className="ws-msg is-tutor is-arriving">
+    <TutorLabel>Thinking</TutorLabel>
+    <div className="ws-bubble ws-thinking"><span className="dots" aria-hidden="true"><i /><i /><i /></span>
       {slow ? 'This is taking longer than usual. You can keep working while the tutor finishes.' : text}</div>
   </div>
+}
+
+// Who is speaking and what kind of help it is, above every tutor message.
+function TutorLabel({ children }) {
+  return <span className="ws-msg-label"><span className="ws-msg-avatar"><TutorMark size={17} /></span>{children}</span>
+}
+
+// Colours the "attempt checked" marker by the result, so a scroll back shows how each try went.
+function attemptTone(review) {
+  if (review.status !== 'completed' || review.outcome !== 'marked') return ''
+  if (review.marks_awarded === review.marks_maximum) return ' is-good'
+  return review.marks_awarded > 0 ? ' is-part' : ' is-bad'
 }
 
 function EmptyState({ availability, partLabel, topicTitle }) {
   const ready = availability === 'ready'
   return <div className="ws-tutor-empty">
-    <span className="ws-tutor-avatar is-large" aria-hidden="true">m²</span>
+    <span className="ws-tutor-avatar is-large"><TutorMark size={40} /></span>
     <h3>{ready ? 'Stuck? I’ll help you think it through.' : availability === 'empty' ? `Your ${topicTitle} tutor` : 'The tutor is not available yet.'}</h3>
-    <p>{ready
-      ? `Have a go at ${partLabel === 'Answer' ? 'this question' : `part ${partLabel}`} first. When you are ready, press Check my work and I’ll go through your working with you, one step at a time.`
-      : availability === 'empty' ? 'When a question is open, I will follow the part you are working on.'
-        : 'You can still practise and your work is saved. Hints and feedback will appear here when the tutor is switched on.'}</p>
+    {ready ? <>
+      <ol className="ws-tutor-steps">
+        <li><PencilLine size={18} aria-hidden="true" /><span>Have a go at {partLabel === 'Answer' ? 'this question' : `part ${partLabel}`} first.</span></li>
+        <li><Check size={18} aria-hidden="true" /><span>Press <strong>Check my work</strong> when you are ready.</span></li>
+        <li><MessagesSquare size={18} aria-hidden="true" /><span>I’ll go through your working with you, one step at a time.</span></li>
+      </ol>
+      <p className="ws-tutor-tip">Not sure how to begin? Ask for a hint below.</p>
+    </> : <p>{availability === 'empty' ? 'When a question is open, I will follow the part you are working on.'
+      : 'You can still practise and your work is saved. Hints and feedback will appear here when the tutor is switched on.'}</p>}
   </div>
 }
 
@@ -117,6 +135,14 @@ export default function TutorPanel({
     awaitingVoice.current.clear()
   }, [activePart.id])
 
+  // The message box starts as one line and grows with what is typed or dictated.
+  useEffect(() => {
+    const box = composerRef.current
+    if (!box) return
+    box.style.height = 'auto'
+    if (box.scrollHeight) box.style.height = `${box.scrollHeight}px`
+  }, [chatInput])
+
   // Read a reply aloud once it finishes, if the learner turned that on.
   useEffect(() => {
     for (const item of timeline) {
@@ -161,7 +187,7 @@ export default function TutorPanel({
 
   return <aside className={`ws-tutor ${className}`} id="ai-tutor-panel" aria-label="Tutor">
     <div className="ws-tutor-head">
-      <span className="ws-tutor-avatar" aria-hidden="true">m²</span>
+      <span className={`ws-tutor-avatar${isBusy ? ' is-busy' : ''}`}><TutorMark size={26} busy={isBusy} /></span>
       <div className="ws-tutor-title"><h2>Tutor</h2><span>{subtitle}</span></div>
       <button ref={settingsButtonRef} type="button" className="ws-icon-button" aria-label="Voice settings" title="Voice settings"
         aria-expanded={showVoiceSettings} aria-controls="tutor-voice-settings" onClick={() => setShowVoiceSettings((value) => !value)}>
@@ -186,25 +212,25 @@ export default function TutorPanel({
       {timeline.length === 0 && !isBusy ? <EmptyState availability={availability} partLabel={partLabel} topicTitle={topicTitle} />
         : <>
           {timeline.map((item) => item.kind === 'review' ? <div className="ws-review-item" key={`review-${item.value.id}`}>
-            <p className="ws-divider"><span>Attempt {item.value.attempt_number} checked{item.value.status === 'completed' && item.value.outcome === 'marked' ? ` · ${item.value.marks_awarded} of ${item.value.marks_maximum}` : ''}</span></p>
+            <p className={`ws-divider${attemptTone(item.value)}`}><span>Attempt {item.value.attempt_number} checked{item.value.status === 'completed' && item.value.outcome === 'marked' ? ` · ${item.value.marks_awarded} of ${item.value.marks_maximum}` : ''}</span></p>
             {isPending(item.value.status) ? <ThinkingBubble text="Reading your working…" />
               : <div className={`ws-msg is-tutor${item.value.status === 'failed' ? ' is-error' : ''}`}>
-                <span className="ws-msg-label">{item.value.status === 'failed' ? 'Not checked' : 'Feedback'}</span>
+                <TutorLabel>{item.value.status === 'failed' ? 'Not checked' : 'Feedback'}</TutorLabel>
                 <div className="ws-bubble"><TutorText text={item.value.feedback || item.value.error_message || 'This check did not complete.'} /></div>
                 {item.value.status === 'completed' && <ReadAloud speech={speech} type="review" id={item.value.id} text={speechText(item)} disabled={voiceInput.state !== 'idle'} />}
               </div>}
           </div> : <div className="ws-turn" key={`chat-${item.value.client_message_id}`}>
-            <div className="ws-msg is-student"><span className="sr-only">You</span><div className="ws-bubble">{item.value.learner_message}</div></div>
+            <div className="ws-msg is-student is-arriving"><span className="sr-only">You</span><div className="ws-bubble">{item.value.learner_message}</div></div>
             {item.value.status === 'completed' && <div className="ws-msg is-tutor">
-              <span className="ws-msg-label">{TEACHING_MOVE_LABELS[item.value.teaching_move] || 'Tutor'}</span>
+              <TutorLabel>{TEACHING_MOVE_LABELS[item.value.teaching_move] || 'Tutor'}</TutorLabel>
               <div className="ws-bubble"><TutorText text={item.value.tutor_message} /></div>
               <ReadAloud speech={speech} type="chat" id={item.value.id} text={speechText(item)} disabled={voiceInput.state !== 'idle'} />
             </div>}
             {isPending(item.value.status) && (item.value.tutor_message
-              ? <div className="ws-msg is-tutor"><span className="ws-msg-label">{TEACHING_MOVE_LABELS[item.value.teaching_move] || 'Tutor'}</span><div className="ws-bubble"><StreamingTutorText text={item.value.tutor_message} /></div></div>
+              ? <div className="ws-msg is-tutor"><TutorLabel>{TEACHING_MOVE_LABELS[item.value.teaching_move] || 'Tutor'}</TutorLabel><div className="ws-bubble"><StreamingTutorText text={item.value.tutor_message} /></div></div>
               : <ThinkingBubble text="Preparing useful guidance…" />)}
             {item.value.status === 'failed' && <div className="ws-msg is-tutor is-error" role="alert">
-              <span className="ws-msg-label">Message saved</span>
+              <TutorLabel>Message saved</TutorLabel>
               <div className="ws-bubble">{item.value.error_message || 'I could not answer just now.'}</div>
               <button type="button" className="ws-small-button" disabled={isBusy} onClick={() => onRetryMessage(activePart, item.value)}>Retry</button>
             </div>}
@@ -224,7 +250,7 @@ export default function TutorPanel({
       {ready && <VoiceInputStatus input={voiceInput} onDiscard={discardDictation} />}
       <form className="ws-message-form" onSubmit={submitMessage}>
         <label className="sr-only" htmlFor={`tutor-message-${activePart.id}`}>Message the tutor</label>
-        <textarea ref={composerRef} id={`tutor-message-${activePart.id}`} rows="2" maxLength={MAX_MESSAGE_LENGTH} value={chatInput}
+        <textarea ref={composerRef} id={`tutor-message-${activePart.id}`} rows="1" maxLength={MAX_MESSAGE_LENGTH} value={chatInput}
           className={dictating ? 'is-dictating' : undefined} readOnly={dictating}
           onChange={(event) => setChatInput(event.target.value)} onKeyDown={handleComposerKeyDown}
           placeholder={!ready ? 'The tutor is not available yet' : dictating ? 'Listening… speak your question'

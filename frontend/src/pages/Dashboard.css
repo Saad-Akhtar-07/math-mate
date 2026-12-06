@@ -20,11 +20,16 @@
 .db-button:hover { background: var(--brand-hover); }
 .db-button.is-quiet { min-height: 44px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font-size: 15px; }
 .db-button.is-quiet:hover { border-color: var(--ink-3); background: var(--surface); }
-.db-link { color: var(--brand); font-size: 15px; font-weight: 700; }
+.db-link { display: inline-flex; align-items: center; gap: 6px; color: var(--brand); font-size: 15px; font-weight: 700; }
 .db-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 .db-bar { height: 8px; flex: 1 1 auto; border-radius: var(--radius-pill); background: var(--surface-2); overflow: hidden; }
-.db-bar > span { display: block; height: 100%; border-radius: var(--radius-pill); background: var(--brand); }
+.db-bar > span { display: block; height: 100%; border-radius: var(--radius-pill); background: var(--brand); transform-origin: left; animation: db-bar-grow 700ms var(--ease-out) both; }
+@keyframes db-bar-grow { from { transform: scaleX(0); } }
+.db-bar.is-number > span { background: var(--strand-number); }
+.db-bar.is-algebra > span { background: var(--strand-algebra); }
+.db-bar.is-shape > span { background: var(--strand-shape); }
+.db-bar.is-data > span { background: var(--strand-data); }
 .db-bar.is-good > span { background: var(--good); }
 .db-bar.is-part > span { background: var(--part-fill); }
 .db-bar.is-bad > span { background: var(--bad); }
@@ -37,8 +42,24 @@
 .db-chip.is-outline { border: 1px solid var(--line); background: transparent; color: var(--ink-2); font-weight: 500; }
 .db-focus { padding: 3px 9px; border: 1px solid var(--part-fill); border-radius: var(--radius-pill); background: var(--surface); color: var(--part); font-size: 12px; font-weight: 700; white-space: nowrap; }
 
-.db-skeleton { border-radius: var(--radius-xl); background: linear-gradient(90deg, var(--surface-2), var(--surface-3), var(--surface-2)); background-size: 200% 100%; animation: db-shimmer 1.4s ease-in-out infinite; }
-@keyframes db-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+/* Topic tabs, shared by Practice and Progress. */
+.pr-topics-wrap { display: flex; flex-direction: column; gap: 10px; }
+/* Positioned so screen-reader-only text inside the scroller cannot widen the page on phones. */
+.pr-topics { position: relative; display: flex; flex-wrap: wrap; gap: 8px; }
+.pr-topic { min-height: 44px; padding: 8px 14px; border: 1px solid var(--line); border-radius: var(--radius-md); display: inline-flex; align-items: center; gap: 8px; background: var(--surface); color: var(--ink); font-size: 15px; font-weight: 700; }
+.pr-topic > span:first-child { color: var(--ink-3); }
+.pr-topic:hover { border-color: var(--line-strong); }
+.pr-topic.is-current { border-color: transparent; background: var(--ink); color: var(--bg); }
+.pr-topic.is-current > span:first-child { color: inherit; opacity: .7; }
+.pr-topic.is-soon { border-style: dashed; border-color: var(--line-strong); background: transparent; color: var(--ink-3); font-weight: 500; }
+
+/* A topic's icon on a tile in its strand colour. */
+.topic-icon { width: 40px; height: 40px; flex: none; border-radius: 12px; display: grid; place-items: center; background: var(--strand-number-soft); color: var(--strand-number-ink); }
+.topic-icon.is-algebra { background: var(--strand-algebra-soft); color: var(--strand-algebra-ink); }
+.topic-icon.is-shape { background: var(--strand-shape-soft); color: var(--strand-shape-ink); }
+.topic-icon.is-data { background: var(--strand-data-soft); color: var(--strand-data-ink); }
+
+@media (prefers-reduced-motion: reduce) { .db-bar > span { animation: none; } }
 .db-empty { padding: 36px 24px; border: 1px solid var(--line); border-radius: var(--radius-xl); background: var(--surface); display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
 .db-empty h2 { margin: 0; font-size: 22px; }
 .db-empty p { margin: 0; max-width: 460px; color: var(--ink-2); line-height: 1.5; }
@@ -48,4 +69,6 @@
   .db-inner { padding: 24px 16px 40px; gap: 24px; }
   .db-head .db-button { width: 100%; }
   .db-card { padding: 20px; }
+  .pr-topics { flex-wrap: nowrap; margin: 0 -16px; padding: 0 16px 4px; overflow-x: auto; scrollbar-width: none; }
+  .pr-topic { flex: none; }
 }

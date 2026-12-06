@@ -1,14 +1,4 @@
 /* Practice: topic picker and subtopics with progress. */
-.pr-topics-wrap { display: flex; flex-direction: column; gap: 10px; }
-/* Positioned so screen-reader-only text inside the scroller cannot widen the page on phones. */
-.pr-topics { position: relative; display: flex; flex-wrap: wrap; gap: 8px; }
-.pr-topic { min-height: 44px; padding: 8px 14px; border: 1px solid var(--line); border-radius: var(--radius-md); display: inline-flex; align-items: center; gap: 8px; background: var(--surface); color: var(--ink); font-size: 15px; font-weight: 700; }
-.pr-topic > span:first-child { color: var(--ink-3); }
-.pr-topic:hover { border-color: var(--line-strong); }
-.pr-topic.is-current { border-color: transparent; background: var(--ink); color: var(--bg); }
-.pr-topic.is-current > span:first-child { color: inherit; opacity: .7; }
-.pr-topic.is-soon { border-style: dashed; border-color: var(--line-strong); background: transparent; color: var(--ink-3); font-weight: 500; }
-
 .pr-topic-card { border: 1px solid var(--line); border-radius: var(--radius-xl); background: var(--surface); overflow: hidden; }
 .pr-topic-card-head { padding: 22px 26px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; border-bottom: 1px solid var(--line); }
 .pr-topic-card-head h2 { margin: 0 0 4px; font-size: 23px; font-weight: 700; letter-spacing: -.01em; }
@@ -28,11 +18,11 @@
 .pr-subtopic-progress { flex: 0 1 280px; display: flex; align-items: center; gap: 12px; }
 .pr-subtopics li.is-focus .db-bar { background: var(--surface); }
 .pr-subtopic-score { min-width: 110px; color: var(--ink-2); font-size: 14px; }
-.pr-chevron { flex: none; color: var(--ink-3); }
+.pr-chevron { flex: none; color: var(--ink-3); transition: transform 140ms var(--ease-out); }
+.pr-subtopic:hover .pr-chevron { color: var(--ink); transform: translateX(3px); }
+.pr-sk-count { width: 96px; }
 
 @media (max-width: 720px) {
-  .pr-topics { flex-wrap: nowrap; margin: 0 -16px; padding: 0 16px 4px; overflow-x: auto; scrollbar-width: none; }
-  .pr-topic { flex: none; }
   .pr-topic-card-head { padding: 18px 16px; }
   .pr-subtopic { padding: 14px 16px; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 8px 12px; }
   .pr-code { grid-row: 1 / span 2; align-self: start; padding-top: 2px; }

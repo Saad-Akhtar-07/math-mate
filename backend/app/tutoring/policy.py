@@ -19,12 +19,16 @@ POLICY_VERSION = 'policy-v4'  # BKT start for every mistake, no skipping to the 
 TURN_CAP = 15
 REPEATED_MISCONCEPTION = 2           # a misconception seen this often starts at level 3
 MAX_HINT_LEVEL = 4   # level 5 (full solution) only via the turn cap or an answer request after a worked step
+# Phase 2: decisions whose approach the bandit may choose (the level always comes from the rules).
+BANDIT_REASONS = ('first_help', 'no_progress', 'hint_requested', 'answer_requested_escalate', 'partial_progress')
 CONCEPT_MISTAKES = ('conceptual', 'method')
 SLIP_MISTAKES = ('calculation', 'notation')
+# Mirrored by MOVE_ASSISTANCE in frontend/src/utils/workspace.js. talk_through and completion_step are the
+# Phase 2 alternative approaches at levels 1 and 4: the same help amount as the rule's move at that level.
 ASSISTANCE = {
     'check_understanding': 0, 'encourage': 0, 'redirect': 0, 'invite_resubmit': 0,
-    'ask_question': 1, 'small_hint': 2, 'formula_reminder': 2,
-    'explain_concept': 3, 'similar_example': 3, 'worked_step': 4, 'full_solution': 5,
+    'ask_question': 1, 'talk_through': 1, 'small_hint': 2, 'formula_reminder': 2,
+    'explain_concept': 3, 'similar_example': 3, 'worked_step': 4, 'completion_step': 4, 'full_solution': 5,
 }
 
 
@@ -82,21 +86,44 @@ def start_level(state):
     return 2
 
 
+def approaches(level, state):
+    """The two equal-help approaches at hint level 1-4: (rule default, alternative)."""
+    if level <= 1:
+        return ('ask_question', 'talk_through')
+    if level == 2:
+        return ('formula_reminder', 'small_hint') if state.mistake_type in CONCEPT_MISTAKES \
+            else ('small_hint', 'formula_reminder')
+    if level == 3:
+        # Expertise reversal: worked examples help beginners most; stronger students learn more from brief guidance.
+        return ('explain_concept', 'similar_example') if skill(state) in ('developing', 'strong') \
+            else ('similar_example', 'explain_concept')
+    return ('worked_step', 'completion_step')
+
+
 def move_for(level, state, alternate=False):
     if level >= 5:
         return 'full_solution'
-    if level == 4:
-        return 'worked_step'
-    if level <= 1:
-        return 'ask_question'
-    if level == 2:
-        options = ('formula_reminder', 'small_hint') if state.mistake_type in CONCEPT_MISTAKES \
-            else ('small_hint', 'formula_reminder')
-    else:
-        # Expertise reversal: worked examples help beginners most; stronger students learn more from brief guidance.
-        options = ('explain_concept', 'similar_example') if skill(state) in ('developing', 'strong') \
-            else ('similar_example', 'explain_concept')
-    return options[1] if alternate and state.last_move == options[0] else options[0]
+    options = approaches(level, state)
+    # The rules alone use the alternatives only at levels 2 and 3; talk_through and completion_step
+    # are chosen only by the bandit (Phase 2).
+    if level in (2, 3) and alternate and state.last_move == options[0]:
+        return options[1]
+    return options[0]
+
+
+def bandit_options(decision, state):
+    """The two approaches the bandit may choose between for this decision, or None when the rules decide alone.
+
+    Only for the ladder's own help at levels 1-4: never for a button's promise (Show step, Explain),
+    an answer to a question, the question after a fix, the turn cap or the full solution. A Hint press
+    at level 1 keeps the guiding question, because a talk-through is not a hint. The pair is never the
+    partial-progress alternation: with the bandit on, the bandit makes that choice (plan, Phase 2).
+    """
+    if decision.reason not in BANDIT_REASONS or not 1 <= decision.level <= MAX_HINT_LEVEL:
+        return None
+    if state.intent == 'hint' and decision.level == 1:
+        return None
+    return approaches(decision.level, state)
 
 
 def decide(state: TutorState) -> Decision:

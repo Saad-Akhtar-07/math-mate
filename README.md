@@ -101,6 +101,6 @@ The Supabase PostgreSQL schema is documented in [`docs/schema.md`](docs/schema.m
 
 Run `python -m backend.scripts.migrate` for a read-only migration plan or add `--apply` to apply pending changes transactionally. For the one-time guest reset, first run `python -m backend.scripts.reset_user_data --apply`, then apply the auth migration. Questions are preserved. The Render start command does not migrate.
 
-Unused upload files can be reviewed with `python -m backend.scripts.cleanup_storage` and removed with `--apply` after a 24-hour grace period. Active draft pages and submitted pages are retained. See the schema document for image validation, storage credentials, cleanup behavior and deployment settings.
+A page the student removes is deleted from Storage straight after the reply, and each removal also clears a small batch of other unused files (uploads abandoned for 24 hours, photos of deleted accounts). The same work can be reviewed with `python -m backend.scripts.cleanup_storage` and run with `--apply`. Active draft pages and submitted pages are retained. See the schema document for image validation, storage credentials, cleanup behavior and deployment settings.
 
 The [backend development guide](backend/README.md) explains the package layout, service boundaries and administrative commands.
