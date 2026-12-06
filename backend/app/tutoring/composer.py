@@ -25,6 +25,10 @@ MOVE_INSTRUCTIONS = {
     'full_solution': 'Give a clear, complete worked solution with the final answer. Then ask the student to rewrite the solution in their own working and check it again.',
     'check_understanding': 'Ask the student to explain in their own words why their corrected step works.',
 }
+# A misread question is usually fixed by reading it again, so the first question points there.
+READING_NOTE = 'This mistake comes from misreading the question: ask the student to re-read the part of the question this step depends on.'
+# Moving on: current_mistake is already the next one, so the reply must not dwell on the fixed step.
+NEXT_MISTAKE_NOTE = 'The student has just corrected their previous step. Say so in a few words, then turn to the step in current_mistake.'
 TEMPLATES = {
     'invite_resubmit': 'That looks right. Update your working in the answer box, then press Check work to see your marks.',
     'redo_after_solution': 'Now write the full solution yourself in the answer box, then press Check work to see your marks.',
@@ -74,10 +78,15 @@ def build_messages(context, decision, mistake, learner_card, typed_work, recent_
                                        point_ids=lost or [point.id for point in context.marking_points])
     else:
         part_json = context.model_json(include_scheme=False)
+    instructions = MOVE_INSTRUCTIONS[decision.move]
+    if decision.move == 'ask_question' and (mistake or {}).get('type') == 'reading':
+        instructions = f'{instructions} {READING_NOTE}'
+    if decision.next_mistake:
+        instructions = f'{NEXT_MISTAKE_NOTE} {instructions}'
     user = '\n\n'.join([
         f'<part_context>\n{part_json}\n</part_context>',
         f'<teaching_move>\n{decision.move}\n</teaching_move>',
-        f'<move_instructions>\n{MOVE_INSTRUCTIONS[decision.move]} Tone: {decision.tone}.\n</move_instructions>',
+        f'<move_instructions>\n{instructions} Tone: {decision.tone}.\n</move_instructions>',
         f'<current_mistake>\n{mistake_text(mistake)}\n</current_mistake>',
         f'<learner_profile>\n{learner_card or "No practice history yet."}\n</learner_profile>',
         f'<student_work>\n{(typed_work or "").strip()[:2000] or "(empty)"}\n</student_work>',
