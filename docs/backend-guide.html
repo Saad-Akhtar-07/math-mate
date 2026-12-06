@@ -151,6 +151,7 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
       <text class="t" x="670" y="146" text-anchor="middle">Photo storage</text>
       <text x="670" y="166" text-anchor="middle">private</text>
       <path class="ln" d="M530 150H598" marker-end="url(#a1)"/>
+      <text class="lab" x="564" y="142" text-anchor="middle">add · remove</text>
 
       <rect class="box mem" x="600" y="250" width="140" height="60" rx="8"/>
       <text class="t" x="670" y="276" text-anchor="middle">Student memory</text>
@@ -174,7 +175,7 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
       <text class="lab pen" x="833" y="168">1 call</text>
     </svg>
     </div>
-    <figcaption>Students verify their email and sign in through Supabase before the backend accepts private work. The question bank sends a small reusable list first and only the opened question in full; dashboards receive one compact progress view, including the student's skill estimates, instead of whole answer histories. While a student types, browser recovery changes are grouped briefly, and history views read only the newest useful records. Photos are made smaller before transfer and wait in a short processing queue. Everything is saved in the one Supabase database. Only the Marker and the Tutor use AI, and both have to pass the budget guard first.</figcaption>
+    <figcaption>Students verify their email and sign in through Supabase before the backend accepts private work. The question bank sends a small reusable list first and only the opened question in full; dashboards receive one compact progress view, including the student's skill estimates, instead of whole answer histories. While a student types, browser recovery changes are grouped briefly, and history views read only the newest useful records. Photos are made smaller before transfer and wait in a short processing queue. A photo the student removes leaves photo storage straight away unless a submitted attempt still uses it, and a deleted account's photos are listed for removal too. Everything is saved in the one Supabase database. Only the Marker and the Tutor use AI, and both have to pass the budget guard first.</figcaption>
   </figure>
 </section>
 
@@ -241,15 +242,15 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
 <section>
   <span class="eyebrow">3 · Tutoring</span>
   <h2>How the tutor decides what to say</h2>
-  <p class="lead">Every message runs the same four steps. The AI listens and writes, but plain rules decide how much help to give, so the tutor can't just hand over the answer.</p>
+  <p class="lead">Every message runs the same steps. The AI listens and writes, but plain rules decide how much help to give, so the tutor can't just hand over the answer. At levels 1 to 4 there are two styles that give the same amount of help, and an Approach picker can learn which one works better.</p>
   <figure>
     <div class="scroll">
-    <svg class="dg" viewBox="0 0 910 330" role="img" aria-label="Student message goes to the Listener (AI), then the Decider (rules), then the Writer (AI), then the Answer guard, and the reply streams back. Help buttons skip the Listener. The Decider uses the current mistake, the help given so far and student memory, and picks a level on the help ladder from guiding question to full solution.">
+    <svg class="dg" viewBox="0 0 1090 345" role="img" aria-label="Student message goes to the Listener (AI), then the Decider (rules), then the Approach picker, then the Writer (AI), then the Answer guard, and the reply streams back. Help buttons skip the Listener. The Decider uses the current mistake, the help given so far and student memory, and picks a level on the help ladder from guiding question to full solution. The Approach picker reads a scoreboard of which style worked and picks one of the two equal-help styles at that level; it never changes the level.">
       <defs>
         <marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" class="ah"/></marker>
       </defs>
-      <path class="ln" d="M815 40V20H95V38" marker-end="url(#a3)"/>
-      <text class="lab" x="455" y="14" text-anchor="middle">the reply streams back to the student</text>
+      <path class="ln" d="M995 40V20H95V38" marker-end="url(#a3)"/>
+      <text class="lab" x="545" y="14" text-anchor="middle">the reply streams back to the student</text>
 
       <rect class="box ghost" x="20" y="40" width="150" height="72" rx="8"/>
       <text class="t" x="95" y="66" text-anchor="middle">Student</text>
@@ -261,20 +262,25 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
       <text x="275" y="100" text-anchor="middle">is their step right?</text>
       <rect class="box" x="380" y="40" width="150" height="72" rx="8"/>
       <text class="t" x="455" y="66" text-anchor="middle">Decider</text>
-      <text x="455" y="84" text-anchor="middle">which help, how much</text>
+      <text x="455" y="84" text-anchor="middle">which level of help</text>
       <text x="455" y="100" text-anchor="middle">fixed rules, no AI</text>
-      <rect class="box ai" x="560" y="40" width="150" height="72" rx="8"/>
-      <text class="t" x="635" y="66" text-anchor="middle">Writer</text>
-      <text x="635" y="84" text-anchor="middle">writes the reply</text>
-      <text x="635" y="100" text-anchor="middle">in that teaching style</text>
-      <rect class="box" x="740" y="40" width="150" height="72" rx="8"/>
-      <text class="t" x="815" y="66" text-anchor="middle">Answer guard</text>
-      <text x="815" y="84" text-anchor="middle">checks each sentence</text>
-      <text x="815" y="100" text-anchor="middle">keeps the answer hidden</text>
+      <rect class="box" x="560" y="40" width="150" height="72" rx="8"/>
+      <text class="t" x="635" y="66" text-anchor="middle">Approach picker</text>
+      <text x="635" y="84" text-anchor="middle">1 of 2 equal styles</text>
+      <text x="635" y="100" text-anchor="middle">learns · off for now</text>
+      <rect class="box ai" x="740" y="40" width="150" height="72" rx="8"/>
+      <text class="t" x="815" y="66" text-anchor="middle">Writer</text>
+      <text x="815" y="84" text-anchor="middle">writes the reply</text>
+      <text x="815" y="100" text-anchor="middle">in that teaching style</text>
+      <rect class="box" x="920" y="40" width="150" height="72" rx="8"/>
+      <text class="t" x="995" y="66" text-anchor="middle">Answer guard</text>
+      <text x="995" y="84" text-anchor="middle">checks each sentence</text>
+      <text x="995" y="100" text-anchor="middle">keeps the answer hidden</text>
       <path class="ln" d="M170 76H198" marker-end="url(#a3)"/>
       <path class="ln" d="M350 76H378" marker-end="url(#a3)"/>
       <path class="ln" d="M530 76H558" marker-end="url(#a3)"/>
       <path class="ln" d="M710 76H738" marker-end="url(#a3)"/>
+      <path class="ln" d="M890 76H918" marker-end="url(#a3)"/>
       <path class="ln dash" d="M95 112V140H420V114" marker-end="url(#a3)"/>
       <text class="lab" x="258" y="134" text-anchor="middle">help buttons skip the Listener</text>
 
@@ -287,24 +293,33 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
       <rect class="box mem" x="560" y="176" width="170" height="50" rx="8"/>
       <text class="t" x="645" y="197" text-anchor="middle">Student memory</text>
       <text x="645" y="215" text-anchor="middle">strong or weak here?</text>
+      <rect class="box mem" x="770" y="176" width="190" height="50" rx="8"/>
+      <text class="t" x="865" y="197" text-anchor="middle">Scoreboard</text>
+      <text x="865" y="215" text-anchor="middle">which style worked best</text>
       <path class="ln" d="M300 176L440 116" marker-end="url(#a3)"/>
       <path class="ln" d="M465 176V116" marker-end="url(#a3)"/>
       <path class="ln" d="M630 176L490 116" marker-end="url(#a3)"/>
+      <path class="ln" d="M800 176L686 116" marker-end="url(#a3)"/>
 
-      <text class="t" x="20" y="252">The Decider picks a level on the help ladder</text>
-      <rect class="step" x="20" y="286" width="170" height="30" rx="4"/>
-      <text x="32" y="306" class="lab">1 · Guiding question</text>
-      <rect class="step" x="194" y="280" width="170" height="36" rx="4"/>
-      <text x="206" y="306" class="lab">2 · Small hint</text>
-      <rect class="step" x="368" y="274" width="170" height="42" rx="4"/>
-      <text x="380" y="306" class="lab">3 · Explain or example</text>
-      <rect class="step" x="542" y="268" width="170" height="48" rx="4"/>
-      <text x="554" y="306" class="lab">4 · Show one step</text>
-      <rect class="step top" x="716" y="262" width="170" height="54" rx="4"/>
-      <text x="728" y="306" class="lab pen">5 · Full solution</text>
+      <text class="t" x="20" y="252">The Decider picks the level; the Approach picker picks one of its two styles</text>
+      <rect class="step" x="20" y="286" width="206" height="44" rx="4"/>
+      <text x="32" y="304" class="lab">1 · Guiding question</text>
+      <text x="32" y="322">or: explain your step</text>
+      <rect class="step" x="230" y="280" width="206" height="50" rx="4"/>
+      <text x="242" y="304" class="lab">2 · Small hint</text>
+      <text x="242" y="322">or: formula reminder</text>
+      <rect class="step" x="440" y="274" width="206" height="56" rx="4"/>
+      <text x="452" y="304" class="lab">3 · Explain the idea</text>
+      <text x="452" y="322">or: similar example</text>
+      <rect class="step" x="650" y="268" width="206" height="62" rx="4"/>
+      <text x="662" y="304" class="lab">4 · Show one step</text>
+      <text x="662" y="322">or: finish the step</text>
+      <rect class="step top" x="860" y="262" width="206" height="68" rx="4"/>
+      <text x="872" y="304" class="lab pen">5 · Full solution</text>
+      <text x="872" y="322">rules only, never picked</text>
     </svg>
     </div>
-    <figcaption>Help usually starts at level 2. Student memory and the kind of mistake move that start for every mistake: a weak skill with a misunderstanding starts at 3, a strong student's slip or a misread question starts at 1. Each reply without progress moves one level up. Frustration adds one extra level only on a mistake's first help; frustration and confusion otherwise change only the tone. When a step is fixed, the next mistake gets its own start. A student who keeps asking for the answer climbs one level per request and always sees one worked step before the full solution; the 15-message limit also shows it. Below level 4 the Writer is never even shown the answer.</figcaption>
+    <figcaption>Help usually starts at level 2. Student memory and the kind of mistake move that start for every mistake: a weak skill with a misunderstanding starts at 3, a strong student's slip or a misread question starts at 1. Each reply without progress moves one level up. Frustration adds one extra level only on a mistake's first help; frustration and confusion otherwise change only the tone. When a step is fixed, the next mistake gets its own start. A student who keeps asking for the answer climbs one level per request and always sees one worked step before the full solution; the 15-message limit also shows it. Below level 4 the Writer is never even shown the answer, and "finish the step" keeps the answer guard on. The Approach picker only swaps between two styles with the same amount of help: it never changes the level, the full solution or what a button promises, and each style always keeps at least a one-in-five chance. The student's next try scores its choice on the Scoreboard, or the next marking does if they check their work first. It is switched off for now; while off, the Decider's own style is used.</figcaption>
   </figure>
 </section>
 
@@ -379,6 +394,7 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
         <li>A skill needs two real answers before it gets a level. Until then the tutor and the student both see "too early to tell".</li>
         <li>The tutor gets a 4-line summary like the card on the left. It uses it to choose where help starts and how to word it.</li>
         <li>The student sees the same levels on Progress. The weakest one becomes the focus area, and Home suggests a question that practises it.</li>
+        <li>The student's pages also read a summary of every topic, the days they practised and the mistakes seen more than they were fixed. It only reads memory; nothing is stored for it.</li>
         <li>Standard BKT and the old weighted formula remain evaluation baselines and cannot choose a teaching move.</li>
       </ul>
     </div>
@@ -428,6 +444,12 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
   <span class="eyebrow">What changed</span>
   <h2>Backend updates</h2>
   <ol class="changes">
+    <li><time datetime="2026-12-06">6 Dec 2026</time><div><h3>Removed photos really leave storage, and photo changes are quicker</h3>
+      <p>Removing a page, or replacing the answer photo of a graph question, now deletes the old photo from photo storage straight after the student's page is updated, unless a submitted attempt still needs it. Each time, the work saver also clears a few other leftovers, such as uploads abandoned for a day, so nothing has to be run by hand. When an account is deleted, its photos are put on a removal list instead of being forgotten. Saving or removing a photo now takes fewer database trips, more photos can upload at the same time, oversized files are turned away at once, and the student's page reuses a photo's viewing link instead of asking again each time.</p></div></li>
+    <li><time datetime="2026-12-06">6 Dec 2026</time><div><h3>Students see every topic, a streak and their repeated mistakes</h3>
+      <p>The student's pages can now ask for one summary of the whole course instead of one topic at a time: how far each topic has got with its skill level, the days the student practised, and the mistakes the Marker has seen that are not yet put right. Home uses it to open the topic practised last and to show a map of all nine topics; the navigation shows a practice streak; Progress shows a four-week calendar and the mistakes to watch. It is read-only and uses no AI. If the summary is unavailable, the pages fall back to the single-topic view they had before.</p></div></li>
+    <li><time datetime="2026-12-06">6 Dec 2026</time><div><h3>The tutor can learn which teaching style works</h3>
+      <p>Levels 1 to 4 now each have two styles that give the same amount of help, with two new ones: asking the student to explain their own step, and showing most of a step while the student finishes it. A new Approach picker, plain rules with no AI, chooses between the two and keeps a Scoreboard of how the student's next try went, or the next marking if they check their work first. It never changes the level, the full solution or what a button promises, and each style always keeps at least a one-in-five chance. Every choice is saved with the chance it had, so styles can be compared fairly later. Test traffic is saved separately and never learned from. The picker is switched off until real students use MathMate; while off, the tutor behaves exactly as before.</p></div></li>
     <li><time datetime="2026-12-06">6 Dec 2026</time><div><h3>The help ladder follows learning research</h3>
       <p>The Decider now uses student memory for every mistake, not just the first, and reads the same weak, developing and strong levels the student sees. Asking again and again still reaches the full solution, but never skips the worked step. Frustration no longer pushes help up two levels on every message, and confusion now gets a gentler tone. A misread question is met by asking the student to read it again. Beginners get an example first at level 3; stronger students get an explanation first. When a step is fixed and another mistake remains, the Writer is now shown that next mistake, so its reply acknowledges the fix and points at the right line instead of the one just corrected. Each rule's research reason is recorded in the tutoring policy plan.</p></div></li>
     <li><time datetime="2026-12-05">5 Dec 2026</time><div><h3>Marking keeps up with a whole class</h3>

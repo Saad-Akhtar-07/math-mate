@@ -1,6 +1,7 @@
 import { ArrowRight, ChevronRight } from 'lucide-react'
 import { useEffect } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import TopicTabs from '../components/TopicTabs.jsx'
 import { syllabus } from '../data/syllabus.js'
 import useLearnerProgress from '../hooks/useLearnerProgress.js'
 import { useAvailableTopics, useTopicQuestions } from '../hooks/useQuestionContent.js'
@@ -45,13 +46,7 @@ export default function PracticePage() {
       </div>
 
       <div className="pr-topics-wrap">
-        <nav className="pr-topics" aria-label="Syllabus topics">
-          {available.topics.map(({ topic: item, count }) => item.number === topic.number
-            ? <Link key={item.number} className="pr-topic is-current" to={`/topic/${item.number}`} aria-current="page"><span>{item.number}</span>{item.title}</Link>
-            : count > 0 || available.loading
-              ? <Link key={item.number} className="pr-topic" to={`/topic/${item.number}`}><span>{item.number}</span>{item.title}</Link>
-              : <span key={item.number} className="pr-topic is-soon" aria-disabled="true"><span>{item.number}</span>{item.title}<span className="sr-only"> (coming soon)</span></span>)}
-        </nav>
+        <TopicTabs topics={available.topics} current={topic.number} loading={available.loading} label="Syllabus topics" to={(item) => `/topic/${item.number}`} />
         {comingSoon && !available.loading && <p className="db-muted">Other topics are coming soon.</p>}
       </div>
 
@@ -61,7 +56,7 @@ export default function PracticePage() {
         <div className="pr-topic-card-head">
           <div>
             <h2 id="topic-heading">{topic.title}</h2>
-            <p className="db-muted">{loading ? 'Loading questions…' : error ? 'Questions could not be loaded.' : questions.length ? facts.join(' · ') : 'Questions for this topic are coming soon.'}</p>
+            <p className="db-muted" role={loading ? 'status' : undefined}>{loading ? 'Loading questions…' : error ? 'Questions could not be loaded.' : questions.length ? facts.join(' · ') : 'Questions for this topic are coming soon.'}</p>
           </div>
           {summary.checked > 0 && <span className="pr-legend"><i aria-hidden="true" />Score on checked answers</span>}
         </div>
@@ -71,7 +66,7 @@ export default function PracticePage() {
               <span className="pr-code">{subtopic.code}</span>
               <span className="pr-subtopic-main">
                 <span className="pr-subtopic-title"><strong>{subtopic.title}</strong>{focus?.subtopic.code === subtopic.code && <span className="db-focus">Focus area</span>}</span>
-                <span>{loading ? 'Loading…' : own.length ? `${own.length} ${own.length === 1 ? 'question' : 'questions'}` : 'Questions coming soon'}</span>
+                {loading ? <span className="sk is-line pr-sk-count" role="presentation" /> : <span>{own.length ? `${own.length} ${own.length === 1 ? 'question' : 'questions'}` : 'Questions coming soon'}</span>}
               </span>
               <span className="pr-subtopic-progress">
                 <span className="db-bar" aria-hidden="true">{checked > 0 && <span style={{ width: `${average}%` }} />}</span>

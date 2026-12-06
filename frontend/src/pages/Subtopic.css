@@ -74,8 +74,7 @@
 .sl-row-skeleton span i { height: 14px; border-radius: 7px; }
 .sl-row-skeleton span i:first-child { width: 60%; }
 .sl-row-skeleton span i:last-child { width: 35%; }
-.sl-row-skeleton i { display: block; background: linear-gradient(90deg, var(--surface-2), var(--surface-3), var(--surface-2)); background-size: 200% 100%; animation: sl-shimmer 1.4s ease-in-out infinite; }
-@keyframes sl-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.sl-row-skeleton i { display: block; background: linear-gradient(90deg, var(--surface-2) 25%, var(--surface-3) 37%, var(--surface-2) 63%); background-size: 400% 100%; animation: sk-shimmer 1.5s ease infinite; }
 
 .sl-page .previous-next { max-width: none; margin-top: 8px; }
 

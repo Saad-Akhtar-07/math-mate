@@ -51,6 +51,32 @@ def test_structured_line_measurements_are_compact_and_neutral():
     assert 'awarded' not in str(evidence)
 
 
+def canvas(block_type, *objects):
+    return {'version': 'visual-answer-v1', 'primary_source': 'canvas', 'canvas': {'block_type': block_type},
+            'objects': list(objects)}
+
+
+def test_a_circle_on_a_graph_is_measured_in_axis_units():
+    circle = {'id': 'c', 'type': 'circle', 'at': [0, 2], 'radius': 88, 'radius_x': 1.6, 'radius_y': 3.1429}
+    evidence = build(canvas('graph', circle))
+    assert evidence['coordinates'] == 'graph axis units'
+    assert evidence['objects'] == [{'id': 'c', 'type': 'circle', 'at': [0.0, 2.0], 'radius_x': 1.6, 'radius_y': 3.1429}]
+    # An older drawing recorded only a screen radius; it is not passed off as an axis measurement.
+    old = build(canvas('graph', {'id': 'c', 'type': 'circle', 'at': [0, 2], 'radius': 88}))
+    assert old['objects'] == [{'id': 'c', 'type': 'circle', 'at': [0.0, 2.0]}]
+
+
+def test_a_circle_on_a_diagram_keeps_its_radius_and_a_kept_draft_is_ignored():
+    evidence = build(canvas('diagram', {'id': 'c', 'type': 'circle', 'at': [250, 150], 'radius': 100}))
+    assert evidence['coordinates'] == 'diagram view-box units'
+    assert evidence['objects'] == [{'id': 'c', 'type': 'circle', 'at': [250.0, 150.0], 'radius': 100.0}]
+    # A drawing kept aside while a photo is the answer never becomes evidence.
+    photo = {'version': 'visual-answer-v1', 'primary_source': 'photo', 'objects': [],
+             'canvas_draft': [{'id': 'p', 'type': 'point', 'at': [1, 1]}]}
+    assert build(photo)['objects'] == []
+    assert build({'version': 'visual-answer-v1', 'primary_source': 'canvas', 'objects': []})['coordinates'] is None
+
+
 def test_complete_visual_criterion_is_mutually_exclusive_with_partial_points():
     context = visual_context()
     result, problems = validate(output({'P1'}), context)

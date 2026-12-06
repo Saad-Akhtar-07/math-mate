@@ -87,6 +87,45 @@ export function summariseProgress(questions, responses, reviews) {
   }
 }
 
+/**
+ * Where the marks came from: checked answers grouped by whether help was used, by
+ * difficulty and by paper type. Each group lists only the kinds that have a checked
+ * answer, with the average mark across them.
+ */
+export function marksBreakdown(questions, reviews) {
+  const groups = [
+    { key: 'help', title: 'On your own or with help', rows: [['own', 'On your own'], ['helped', 'With help']] },
+    { key: 'difficulty', title: 'By difficulty', rows: [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']] },
+    { key: 'paper', title: 'By paper', rows: [['plain', 'No calculator'], ['calculator', 'Calculator']] },
+  ]
+  const totals = {}
+  const add = (key, review) => {
+    if (!key) return
+    const total = totals[key] || (totals[key] = { checked: 0, awarded: 0, maximum: 0 })
+    total.checked += 1
+    total.awarded += review.marks_awarded
+    total.maximum += review.marks_maximum
+  }
+  for (const question of questions) {
+    const calculator = question.paper?.calculatorAllowed
+    for (const part of question.parts) {
+      const review = reviews.get(part.id)
+      if (!isMarked(review)) continue
+      add(review.independent === false ? 'helped' : 'own', review)
+      add(question.difficulty?.label, review)
+      add(calculator === true ? 'calculator' : calculator === false ? 'plain' : null, review)
+    }
+  }
+  return groups.map((group) => ({
+    key: group.key,
+    title: group.title,
+    rows: group.rows.filter(([key]) => totals[key]).map(([key, label]) => ({
+      key, label, checked: totals[key].checked,
+      average: totals[key].maximum > 0 ? Math.round((100 * totals[key].awarded) / totals[key].maximum) : null,
+    })),
+  })).filter((group) => group.rows.length > 0)
+}
+
 // ---- Dates ----
 
 const dayKey = (value) => {
@@ -238,7 +277,8 @@ export function suggestQuestions(topic, questions, responses, reviews, { exclude
   if (weakest) {
     const { skill, question } = weakest
     const subtopic = topic.subtopics.find((item) => item.code === skill.subtopic) || subtopicOf(question)
-    add(question, subtopic, 'focus', 'Focus area', `Practises your weakest skill so far: ${shortSkill(skill.text)}.`)
+    const text = shortSkill(skill.text)
+    add(question, subtopic, 'focus', 'Focus area', `Practises your weakest skill so far: ${text}${text.endsWith('…') ? '' : '.'}`)
   } else {
     const focus = focusSubtopic(stats)
     if (focus) add(firstNew(focus.questions), focus.subtopic, 'focus', 'Focus area', `${focus.subtopic.title} is your lowest-scoring subtopic so far, at ${focus.average}%.`)

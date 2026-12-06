@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
+import { clearProgressCache } from '../api/progressCache.js'
 import { authConfigured, supabase } from './supabase.js'
 
 const AuthContext = createContext(null)
@@ -6,6 +7,10 @@ const AuthContext = createContext(null)
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null)
   const [loading, setLoading] = useState(authConfigured)
+  const userId = session?.user?.id || null
+
+  // Progress kept in memory belongs to one account; drop it when the account changes.
+  useEffect(() => { clearProgressCache() }, [userId])
 
   useEffect(() => {
     if (!supabase) return undefined

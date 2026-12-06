@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { matchPath, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useAuth } from './auth/AuthContext.jsx'
-import AppHeader from './components/AppHeader.jsx'
+import AppNav from './components/AppNav.jsx'
 import { useAvailableTopics } from './hooks/useQuestionContent.js'
 import { AuthCallbackPage, ForgotPasswordPage, ResetPasswordPage, SignInPage, SignUpPage } from './pages/auth/AuthPages.jsx'
 
@@ -15,7 +15,10 @@ const NotFound = lazy(() => import('./pages/NotFound.jsx'))
 function RouteLoadingState() {
   return (
     <main className="route-loading" id="main-content" tabIndex="-1">
-      <p role="status">Loading page…</p>
+      <div role="status">
+        <span className="route-mark" aria-hidden="true">m²</span>
+        <p>Loading page…</p>
+      </div>
     </main>
   )
 }
@@ -31,9 +34,9 @@ function AuthenticatedApp() {
   // The practice workspace has its own slim header so the question and tutor get the full height.
   const inWorkspace = Boolean(matchPath('/topic/:topicNumber/practice', useLocation().pathname))
   return (
-    <div className={`app-shell${inWorkspace ? '' : ' has-tab-bar'}`}>
+    <div className={`app-shell${inWorkspace ? '' : ' has-nav'}`}>
       <a className="skip-link" href="#main-content">Skip to main content</a>
-      {!inWorkspace && <AppHeader />}
+      {!inWorkspace && <AppNav />}
       <Suspense fallback={<RouteLoadingState />}>
         <Routes>
           <Route path="/" element={<HomePage />} />

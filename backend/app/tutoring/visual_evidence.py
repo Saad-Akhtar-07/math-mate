@@ -18,10 +18,21 @@ def _point(value):
     return point if all(math.isfinite(item) for item in point) else None
 
 
+def _number(value):
+    try:
+        number = round(float(value), 6)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
 def build(visual_answer):
     if not visual_answer:
         return None
     objects, observations = [], []
+    canvas = visual_answer.get('canvas')
+    block_type = canvas.get('block_type') if isinstance(canvas, dict) else None
+    on_graph = block_type == 'graph'
     for index, raw in enumerate(visual_answer.get('objects') or []):
         if not isinstance(raw, dict):
             continue
@@ -56,12 +67,17 @@ def build(visual_answer):
                 item['point_count'] = len(points)
         elif kind == 'circle':
             centre = _point(raw.get('at'))
-            try:
-                radius = round(float(raw.get('radius')), 6)
-            except (TypeError, ValueError):
-                radius = None
-            if centre and radius is not None and math.isfinite(radius):
+            radius = _number(raw.get('radius'))
+            radius_x, radius_y = _number(raw.get('radius_x')), _number(raw.get('radius_y'))
+            if centre and radius_x is not None and radius_y is not None:
+                # Drawn on a graph: the centre and these radii are all in axis units.
+                item.update({'at': centre, 'radius_x': radius_x, 'radius_y': radius_y})
+            elif centre and radius is not None and not on_graph:
                 item.update({'at': centre, 'radius': radius})
+            elif centre:
+                # An older graph drawing stored its radius in screen units, which would
+                # mislead next to a centre in axis units; the size is left to the image.
+                item['at'] = centre
         elif kind == 'label':
             at = _point(raw.get('at'))
             if at:
@@ -75,6 +91,8 @@ def build(visual_answer):
         'primary_source': visual_answer.get('primary_source'),
         'editor_mode': visual_answer.get('editor_mode'),
         'base_block_id': visual_answer.get('base_block_id'),
+        # What the numbers mean, so a coordinate is never read in the wrong scale.
+        'coordinates': {'graph': 'graph axis units', 'diagram': 'diagram view-box units'}.get(block_type),
         'objects': objects,
         'observations': observations,
     }

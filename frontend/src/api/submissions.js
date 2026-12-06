@@ -67,6 +67,12 @@ export function getDashboardProgress(topicNumber) {
   return authenticatedRequest(`/me/dashboard?topic_number=${encodeURIComponent(topicNumber)}`)
 }
 
+// Every topic at a glance, the days practised and repeated mistakes. `utcOffsetMinutes`
+// is how far the student's clock is ahead of UTC, so days are their own calendar days.
+export function getOverview(utcOffsetMinutes = 0) {
+  return authenticatedRequest(`/me/overview?utc_offset_minutes=${encodeURIComponent(utcOffsetMinutes)}`)
+}
+
 export function getStudentResponse(partId, options = {}) {
   return authenticatedRequest(`/me/responses/${encodeURIComponent(partId)}`, options)
 }

@@ -87,3 +87,21 @@ def ai_settings():
 def ai_enabled():
     settings = ai_settings()
     return settings.provider == 'fake' or (settings.provider == 'deepseek' and bool(settings.api_key))
+
+
+@dataclass(frozen=True)
+class BanditSettings:
+    enabled: bool
+    test_user_ids: frozenset
+
+
+def bandit_settings():
+    """Phase 2 tutoring bandit (docs/tutoring-policy-plan.md). Off gives exactly the policy-v4 rules.
+
+    Team test accounts are listed so their tutoring is stored as test data and never learned from.
+    """
+    test_users = os.getenv('MATH_MATE_BANDIT_TEST_USERS', '')
+    return BanditSettings(
+        enabled=os.getenv('MATH_MATE_BANDIT', 'off').strip().lower() == 'on',
+        test_user_ids=frozenset(item.strip().lower() for item in test_users.split(',') if item.strip()),
+    )

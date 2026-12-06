@@ -1,6 +1,7 @@
-import { ArrowLeft, ChevronLeft, ChevronRight, MessageCircle } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import ThemeToggle from '../ThemeToggle.jsx'
+import TutorMark from './TutorMark.jsx'
 
 // The workspace replaces the site header with this slim bar so the question and tutor get the height.
 export default function WorkspaceHeader({ backTo, backLabel, position, total, onPrevious, onNext, tutorOpen, onToggleTutor }) {
@@ -13,7 +14,7 @@ export default function WorkspaceHeader({ backTo, backLabel, position, total, on
     </nav>}
     <div className="ws-header-actions">
       <button type="button" className="ws-tutor-toggle" aria-pressed={tutorOpen} aria-controls="ai-tutor-panel" onClick={onToggleTutor}>
-        <MessageCircle size={18} aria-hidden="true" />Tutor
+        <TutorMark size={20} />Tutor
       </button>
       <ThemeToggle />
     </div>

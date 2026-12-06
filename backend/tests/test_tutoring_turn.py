@@ -1,12 +1,14 @@
-"""One tutor turn without a database: what the reply writer is shown when the tutor moves on."""
+"""One tutor turn without a database: what the reply writer is shown, and what the bandit hands to the save step."""
 
 import json
+from dataclasses import replace
+from decimal import Decimal
 
 import pytest
 
 from backend.app.core.config import PROJECT_ROOT
 from backend.app.services import tutoring
-from backend.app.tutoring import composer, observer
+from backend.app.tutoring import bandit, composer, observer, policy
 from backend.app.tutoring.part_context import build_part_context
 from backend.app.tutoring.schemas import Observation
 
@@ -60,3 +62,82 @@ def test_moving_on_shows_the_writer_the_next_mistake(context, run):
 def test_the_last_fixed_step_needs_no_writer(context, run):
     shown, saved = run(plan(context, None))
     assert saved[0].move == 'invite_resubmit' and shown == []
+
+
+# The bandit inside one turn
+
+class FixedDraw:
+    def __init__(self, value):
+        self.value = value
+
+    def random(self):
+        return self.value
+
+
+SESSION = {'level': 1, 'no_progress_streak': 0, 'turn_count': 2, 'current_assessment_id': 'assessment',
+           'mistake_index': 0}
+FAVOUR_REMINDER = {(2, 'formula_reminder'): (300.0, 0.0), (2, 'small_hint'): (0.0, 300.0)}
+
+
+@pytest.fixture
+def saved_turn(monkeypatch):
+    saved = []
+    monkeypatch.setattr(observer, 'observe', lambda *args: Observation(intent='attempt', attempt_result='incorrect'))
+    monkeypatch.setattr(composer, 'stream_reply', lambda *args: iter([('delta', 'Check the sign.')]))
+    monkeypatch.setattr(tutoring, 'finish_turn', lambda *args: saved.append(args) or {})
+    monkeypatch.setattr(bandit, '_random', FixedDraw(0.0))
+    return saved
+
+
+def test_with_the_bandit_on_it_swaps_only_the_approach(context, saved_turn):
+    turn_plan = replace(plan(context, None), session=SESSION, bandit_on=True, board=FAVOUR_REMINDER)
+    tutoring.produce(turn_plan, lambda kind, data: None)
+    _, state, decision, _, _, choice, outcome = saved_turn[0]
+    rules = policy.decide(state)
+    assert (rules.move, rules.level, rules.reason) == ('small_hint', 2, 'no_progress')
+    assert decision == replace(rules, move='formula_reminder')
+    assert choice == bandit.Choice(2, ('small_hint', 'formula_reminder'), 'formula_reminder', 0.8)
+    assert outcome == bandit.Outcome(bandit.SCORE, 0.0)      # the incorrect attempt scores the previous choice
+
+
+def test_with_the_bandit_off_the_rules_decide_but_the_open_decision_is_still_settled(context, saved_turn):
+    turn_plan = replace(plan(context, None), session=SESSION, bandit_on=False, board=FAVOUR_REMINDER)
+    tutoring.produce(turn_plan, lambda kind, data: None)
+    _, _, decision, _, _, choice, outcome = saved_turn[0]
+    assert (decision.move, choice, outcome) == ('small_hint', None, bandit.Outcome(bandit.SCORE, 0.0))
+
+
+def test_the_saved_bandit_values():
+    turn_plan = replace(plan(None, None), session=SESSION, bandit_on=True, data_source='real')
+    state = policy.TutorState(intent='message', mistake_type='calculation', mastery=0.3, confidence=0.6)
+    choice = bandit.Choice(2, ('small_hint', 'formula_reminder'), 'small_hint', 0.2)
+    values = tutoring.bandit_values(turn_plan, state, choice, bandit.Outcome(bandit.SCORE, 0.5))
+    assert values['settle'] and values['decided'] and values['scored'] and values['score'] == 0.5
+    assert (values['assessment'], values['mistake_index'], values['mistake_type'], values['skill']) == \
+        ('assessment', 0, 'calculation', 'weak')
+    assert (values['default'], values['alternative'], values['chosen'], values['chance']) == \
+        ('small_hint', 'formula_reminder', 'small_hint', Decimal('0.2'))
+    assert values['source'] == 'real' and values['bandit_version'] == bandit.BANDIT_VERSION
+
+    waiting = tutoring.bandit_values(turn_plan, state, None, bandit.Outcome(bandit.WAIT))
+    assert not waiting['settle'] and not waiting['decided']
+    closed = tutoring.bandit_values(turn_plan, state, None, bandit.Outcome(bandit.CLOSE))
+    assert closed['settle'] and not closed['scored'] and closed['score'] is None
+    # A new choice always closes a decision that is still open, even after a turn that would wait.
+    assert tutoring.bandit_values(turn_plan, state, choice, bandit.Outcome(bandit.WAIT))['settle']
+    # Help before any Marker result is not tied to a mistake.
+    no_mistake = tutoring.bandit_values(replace(turn_plan, mistake=None), state, choice, bandit.Outcome(bandit.WAIT))
+    assert (no_mistake['assessment'], no_mistake['mistake_index'], no_mistake['skill']) == (None, None, 'weak')
+    unknown = policy.TutorState(intent='message', mistake_type='calculation')
+    assert tutoring.bandit_values(turn_plan, unknown, choice, bandit.Outcome(bandit.WAIT))['skill'] == 'too_early'
+
+
+def test_the_switch_and_test_traffic(monkeypatch):
+    assert tutoring.policy_version() == policy.POLICY_VERSION == 'policy-v4'
+    monkeypatch.setenv('MATH_MATE_BANDIT', 'on')
+    assert tutoring.policy_version() == bandit.POLICY_VERSION == 'policy-v5-bandit'
+    assert tutoring.data_source('any-user') == 'test'          # the fake AI is never real data
+    monkeypatch.setenv('MATH_MATE_AI_PROVIDER', 'deepseek')
+    monkeypatch.setenv('MATH_MATE_BANDIT_TEST_USERS', 'AAAA-1, bbbb-2')
+    assert tutoring.data_source('aaaa-1') == 'test' and tutoring.data_source('bbbb-2') == 'test'
+    assert tutoring.data_source('cccc-3') == 'real'

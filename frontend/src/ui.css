@@ -1,0 +1,44 @@
+/*
+ * Shared loading and motion pieces, used by every screen so waiting looks the same everywhere.
+ * Colours come from theme.css. All movement stops when the device asks for reduced motion.
+ */
+
+/* Skeleton: a placeholder with the shape of the content it stands for. */
+.sk { display: block; border-radius: 8px; background: linear-gradient(90deg, var(--surface-2) 25%, var(--surface-3) 37%, var(--surface-2) 63%); background-size: 400% 100%; animation: sk-shimmer 1.5s ease infinite; }
+.sk.is-line { height: 14px; }
+.sk.is-title { height: 26px; border-radius: 9px; }
+.sk.is-pill { border-radius: var(--radius-pill); }
+.sk.is-card { border-radius: var(--radius-xl); }
+.sk.is-circle { border-radius: 50%; }
+@keyframes sk-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+
+/* Content arriving: a short fade and rise. Set --i on siblings to stagger them. */
+.rise { animation: rise 420ms var(--ease-out) both; animation-delay: calc(var(--i, 0) * 55ms); }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+.fade-in { animation: fade-in 260ms ease both; }
+@keyframes fade-in { from { opacity: 0; } }
+
+/* Waiting for a whole page. It appears only if the wait is noticeable, so quick loads do not flash. */
+.route-loading { min-height: 60vh; display: grid; place-items: center; }
+.route-loading > div { display: flex; flex-direction: column; align-items: center; gap: 14px; color: var(--ink-3); font-size: 14px; animation: fade-in 300ms ease 220ms both; }
+.route-loading p { margin: 0; }
+.route-mark { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; background: var(--brand); color: var(--on-brand); font-family: var(--font-display); font-size: 22px; font-weight: 700; animation: route-pulse 1.4s ease-in-out infinite; }
+@keyframes route-pulse { 50% { transform: scale(.92); opacity: .72; } }
+
+/* Three dots for "someone is writing". */
+.dots { display: inline-flex; align-items: center; gap: 4px; }
+.dots i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .35; animation: dots-bounce 1.2s ease-in-out infinite; }
+.dots i:nth-child(2) { animation-delay: 150ms; }
+.dots i:nth-child(3) { animation-delay: 300ms; }
+@keyframes dots-bounce { 0%, 60%, 100% { transform: translateY(0); opacity: .35; } 30% { transform: translateY(-4px); opacity: 1; } }
+
+/* A thin bar for work that is in progress but has no known length. */
+.progress-line { position: relative; height: 3px; border-radius: var(--radius-pill); background: color-mix(in srgb, currentColor 18%, transparent); overflow: hidden; }
+.progress-line::after { content: ""; position: absolute; inset: 0 60% 0 0; border-radius: inherit; background: currentColor; animation: progress-slide 1.5s ease-in-out infinite; }
+@keyframes progress-slide { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .sk, .ws-skeleton, .sl-row-skeleton i, .ws-msg.is-arriving, .ws-tutor-avatar.is-busy, .tutor-mark.is-busy .tutor-mark-eyes, .rise, .fade-in, .route-loading > div, .route-mark, .dots i, .progress-line::after { animation: none; }
+  .dots i { opacity: .7; }
+  .progress-line::after { inset: 0; opacity: .5; }
+}

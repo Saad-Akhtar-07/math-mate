@@ -9,6 +9,7 @@ import { AuthProvider } from './auth/AuthContext.jsx'
 import { preloadQuestionContent } from './api/content.js'
 import './theme.css'
 import './index.css'
+import './ui.css'
 import './MathMate.css'
 
 preloadQuestionContent()

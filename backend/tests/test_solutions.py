@@ -204,8 +204,9 @@ def test_image_only_submission_keeps_pages_after_draft_removal(client, fake_stor
     assert removed.status_code == 200 and removed.json()['attachments'] == []
     history = http.get(f'/api/v1/me/responses/{part_id}/submissions', headers=headers).json()
     assert history['submissions'][0]['attachments'][0]['file_id'] == attachment['file_id']
-    connection.execute("update math_mate.solution_files set updated_at = now() - interval '2 days'")
-    assert cleanup_storage.cleanup(apply=True) == 0
+    connection.execute("update math_mate.solution_files set updated_at = now() - interval '2 days' where id = %s",
+                       (attachment['file_id'],))
+    cleanup_storage.cleanup(apply=True)
     assert len(fake_storage.objects) == 1
 
 
@@ -222,8 +223,78 @@ def test_failed_upload_has_no_draft_page_and_can_retry_then_cleanup(client, fake
     assert len(draft['attachments']) == 1
     assert upload(http, headers, part_id, photo('black'), 1).status_code == 409
     attachment = draft['attachments'][0]
-    http.delete(f"/api/v1/me/responses/{part_id}/attachments/{attachment['id']}?expected_revision={draft['revision']}", headers=headers)
-    assert cleanup_storage.cleanup(apply=True) == 0
-    connection.execute("update math_mate.solution_files set updated_at = now() - interval '2 days'")
-    assert cleanup_storage.cleanup(apply=True) == 1
+    removed = http.delete(f"/api/v1/me/responses/{part_id}/attachments/{attachment['id']}?expected_revision={draft['revision']}", headers=headers)
+    assert removed.status_code == 200, removed.text
+    # The removed page's object is deleted straight after the reply.
     assert not fake_storage.objects
+    assert connection.execute('select count(*) from math_mate.solution_files where id = %s',
+                              (attachment['file_id'],)).fetchone()[0] == 0
+    # An abandoned upload is kept for 24 hours in case it is still in progress.
+    from helpers import user_id
+    fake_storage.fail = True
+    assert upload(http, headers, part_id, photo('red'), removed.json()['revision']).status_code == 503
+    fake_storage.fail = False
+    abandoned_id, abandoned_key = connection.execute('''select id, object_key from math_mate.solution_files
+        where state = 'pending' and object_key like %s''', (f'{user_id(connection, headers)}/%',)).fetchone()
+    fake_storage.objects[abandoned_key] = b'partly written'
+    exists = 'select count(*) from math_mate.solution_files where id = %s'
+    cleanup_storage.cleanup(apply=True)
+    assert connection.execute(exists, (abandoned_id,)).fetchone()[0] == 1 and abandoned_key in fake_storage.objects
+    connection.execute("update math_mate.solution_files set updated_at = now() - interval '2 days' where id = %s",
+                       (abandoned_id,))
+    cleanup_storage.cleanup(apply=True)
+    assert connection.execute(exists, (abandoned_id,)).fetchone()[0] == 0
+    assert not fake_storage.objects
+
+
+def test_removing_a_page_closes_the_gap_and_the_photo_can_return(client, fake_storage):
+    http, connection = client
+    headers, part_id = user(http), part(connection)
+    draft = save(http, headers, part_id, '').json()
+    for color in ('white', 'black', 'red'):
+        draft = upload(http, headers, part_id, photo(color), draft['revision']).json()
+    first, middle, last = draft['attachments']
+    url = f"/api/v1/me/responses/{part_id}/attachments/{middle['id']}?expected_revision={draft['revision']}"
+    removed = http.delete(url, headers=headers)
+    assert removed.status_code == 200, removed.text
+    body = removed.json()
+    assert [(page['position'], page['file_id']) for page in body['attachments']] == [(1, first['file_id']), (2, last['file_id'])]
+    assert body['revision'] == draft['revision'] + 1 and body['submitted'] is False
+    assert len(fake_storage.objects) == 2
+    # A retried removal (lost reply) is harmless, even with the old revision.
+    again = http.delete(url, headers=headers)
+    assert again.status_code == 200 and again.json()['revision'] == body['revision']
+    readded = upload(http, headers, part_id, photo('black'), body['revision'])
+    assert readded.status_code == 200, readded.text
+    assert [page['position'] for page in readded.json()['attachments']] == [1, 2, 3]
+    assert len(fake_storage.objects) == 3
+
+
+def test_replacing_the_primary_visual_removes_the_old_photo(client, fake_storage):
+    http, connection = client
+    headers, part_id = user(http), part(connection)
+    draft = save(http, headers, part_id, '').json()
+    primary = upload(http, headers, part_id, photo('black'), draft['revision'], 'primary_visual', 'photo').json()
+    supporting = upload(http, headers, part_id, photo('white'), primary['revision']).json()
+    old_file = primary['attachments'][0]['file_id']
+    replaced = upload(http, headers, part_id, photo('red'), supporting['revision'], 'primary_visual', 'photo')
+    assert replaced.status_code == 200, replaced.text
+    pages = replaced.json()['attachments']
+    assert [(page['position'], page['role']) for page in pages] == [(1, 'supporting_work'), (2, 'primary_visual')]
+    assert old_file not in {page['file_id'] for page in pages}
+    assert len(fake_storage.objects) == 2
+
+
+def test_deleted_accounts_leave_no_untracked_photos(client, fake_storage):
+    from helpers import user_id
+    http, connection = client
+    headers, part_id = user(http), part(connection)
+    save(http, headers, part_id, '')
+    assert upload(http, headers, part_id, photo('white'), 1).status_code == 200
+    assert len(fake_storage.objects) == 1
+    connection.execute('delete from math_mate.users where id = %s', (user_id(connection, headers),))
+    queued = connection.execute('select object_key from math_mate.storage_deletions').fetchall()
+    assert [row[0] for row in queued] == list(fake_storage.objects)
+    assert cleanup_storage.cleanup(apply=True) >= 1
+    assert not fake_storage.objects
+    assert connection.execute('select count(*) from math_mate.storage_deletions').fetchone()[0] == 0

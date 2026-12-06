@@ -17,11 +17,18 @@ from .observer import conversation_text, mistake_text
 
 MOVE_INSTRUCTIONS = {
     'ask_question': 'Ask one guiding question that points the student at the step to check. Do not explain the fix.',
+    # AutoTutor's "pump": explaining their own step often lets the student find the error themselves.
+    'talk_through': ('Ask the student to talk you through the step in current_mistake: what they did there and why. '
+                     'Do not say what is wrong or how to fix it.'),
     'small_hint': 'Give one small hint about what to do differently in the step. Do not do the step.',
     'formula_reminder': 'Remind the student of the rule, formula or method needed for the step, without applying it to their numbers.',
     'explain_concept': 'Explain the underlying idea briefly in general terms, then ask the student to apply it to their step.',
     'similar_example': 'Show a short worked example with different numbers that uses the same method, then ask the student to apply it.',
     'worked_step': 'Show how to do only the next step correctly, briefly saying why, then ask the student to continue from there.',
+    # A faded worked example (Renkl and Atkinson): most of the step is shown, the student completes it.
+    'completion_step': ('Show how to do the next step correctly, briefly saying why, but stop before its last part. '
+                        'Leave the final operation or value of that step for the student and ask them to finish it. '
+                        'Do not give the result of that last part.'),
     'full_solution': 'Give a clear, complete worked solution with the final answer. Then ask the student to rewrite the solution in their own working and check it again.',
     'check_understanding': 'Ask the student to explain in their own words why their corrected step works.',
 }
@@ -37,14 +44,19 @@ TEMPLATES = {
 }
 FALLBACKS = {
     'ask_question': 'Look carefully at this step: {step}. What is that line trying to do, and is each part of it correct?',
+    'talk_through': 'Talk me through this step: {step}. What did you do there, and why?',
     'small_hint': 'Check this step again, one operation at a time: {step}. Which rule are you using there?',
     'formula_reminder': 'Check this step again, one operation at a time: {step}. Which rule are you using there?',
     'explain_concept': 'Think about the main idea for this part: {outcome}. How does it apply to your working?',
     'similar_example': 'Think about the main idea for this part: {outcome}. How does it apply to your working?',
     'worked_step': 'Focus only on this step: {step}. Do it carefully, then send me your result.',
+    'completion_step': 'Focus only on this step: {step}. Redo it one operation at a time, then send me the last line you get.',
     'full_solution': 'The answer from the mark scheme is {answer}. Compare it with your working, then rewrite the solution yourself.',
     'check_understanding': 'Can you explain in your own words why that step works?',
 }
+# A completion step sees the lost marking points like a worked step, but must leave the last part
+# of the step to the student, so the final answer stays protected as it is below level 4.
+ALWAYS_LEAK_CHECKED = ('completion_step',)
 _SENTENCE_END = re.compile(r'[.!?](?=\s)|\n')
 
 
@@ -54,6 +66,10 @@ class AnswerLeak(Exception):
 
 def needs_model(move):
     return move in MOVE_INSTRUCTIONS
+
+
+def leak_checked(decision):
+    return decision.assistance < 4 or decision.move in ALWAYS_LEAK_CHECKED
 
 
 def template_text(decision):
@@ -119,7 +135,7 @@ def stream_reply(context, decision, messages, tokens, user_id=None, source_id=No
     """Yield ('delta', text) and ('reset', None) events. One regeneration on a leak, then a template."""
     request = LLMRequest('composer', messages, ai_settings().tutor_max_tokens, prompt('composer').version,
                          json_output=False, user_id=user_id, source_id=source_id)
-    check = decision.assistance < 4
+    check = leak_checked(decision)
     emitted = False
     for _ in range(2):
         chunks = gateway.stream(request)

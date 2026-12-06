@@ -1,15 +1,17 @@
 // @vitest-environment jsdom
-// Home, Practice, Progress and the top bar, with every API call mocked: no network and no AI requests.
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+// Home, Practice, Progress and the navigation, with every API call mocked: no network and no AI requests.
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App from '../App.jsx'
 import { getQuestionBank, getQuestionSummary } from '../api/content.js'
-import { getDashboardProgress } from '../api/submissions.js'
+import { clearProgressCache } from '../api/progressCache.js'
+import { getDashboardProgress, getOverview } from '../api/submissions.js'
+import { dayKey } from '../utils/streak.js'
 
 vi.mock('../api/content.js', () => ({ getQuestionBank: vi.fn(), getQuestionSummary: vi.fn(), getQuestionPartSolution: vi.fn() }))
 vi.mock('../api/submissions.js', async (original) => ({
-  ...await original(), getDashboardProgress: vi.fn(),
+  ...await original(), getDashboardProgress: vi.fn(), getOverview: vi.fn(),
 }))
 vi.mock('../auth/AuthContext.jsx', () => ({ useAuth: () => ({ configured: true, loading: false, session: { user: { email: 'student@example.com' } }, user: { email: 'student@example.com' }, signOut: vi.fn() }) }))
 
@@ -45,12 +47,32 @@ function returningStudent(extra = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  clearProgressCache()
   localStorage.clear()
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   getQuestionSummary.mockResolvedValue({ topic_counts: { 2: questions.length }, subtopic_counts: {} })
   getQuestionBank.mockResolvedValue({ questions })
   getDashboardProgress.mockResolvedValue({ responses: [], assessments: [] })
+  // By default the all-topics summary is unavailable, as with an older backend: screens must still work.
+  getOverview.mockRejectedValue(new Error('Not found'))
 })
+
+const topicRow = (topic, fields) => ({ topic, tried_questions: 0, checked_parts: 0, marks_awarded: 0, marks_maximum: 0, average: null,
+  independent_full: 0, last_activity: null, mastery: null, level: null, trusted_skills: 0, ...fields })
+// Two topics with questions; Algebra was practised last, today and yesterday.
+function withOverview() {
+  getQuestionSummary.mockResolvedValue({ topic_counts: { 1: 3, 2: questions.length }, subtopic_counts: {} })
+  getOverview.mockResolvedValue({
+    topics: [
+      topicRow('1', { tried_questions: 1, checked_parts: 1, marks_awarded: 1, marks_maximum: 2, average: 50, last_activity: hoursAgo(80) }),
+      topicRow('2', { tried_questions: 4, checked_parts: 4, marks_awarded: 5, marks_maximum: 8, average: 63, independent_full: 1,
+        last_activity: hoursAgo(0.1), mastery: 0.6, level: 'developing', trusted_skills: 2 }),
+    ],
+    activity: [{ day: dayKey(now - 24 * 3600000), checks: 3 }, { day: dayKey(now), checks: 2 }],
+    mistakes: { recurring: [{ id: 'sign_error_moving_terms', description: 'Moves a term to the other side of an equation without changing its sign',
+      seen: 4, subtopic: '2.5', last_seen: hoursAgo(20) }], fixed: 1 },
+  })
+}
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
 test('a new signed-in student gets easy first questions', async () => {
@@ -61,7 +83,11 @@ test('a new signed-in student gets easy first questions', async () => {
     '/topic/2/practice?subtopic=2.1&question=qa', '/topic/2/practice?subtopic=2.2&question=qf', '/topic/2/practice?subtopic=2.3&question=qd',
   ])
   expect(screen.queryByRole('region', { name: /Writing an expression/ })).toBeNull()
-  expect(screen.getByText('Check an answer to see your score.')).toBeTruthy()
+  const first = screen.getByRole('region', { name: 'Try your first question' })
+  expect(within(first).getByRole('link', { name: 'Start practising' }).getAttribute('href')).toBe('/topic/2/practice?subtopic=2.1&question=qa')
+  // Without the all-topics summary no streak is guessed, and the topics still open.
+  expect(screen.queryByRole('link', { name: /streak/ })).toBeNull()
+  expect(within(screen.getByRole('region', { name: 'Your syllabus' })).getByRole('link', { name: /Algebra and graphs/ }).getAttribute('href')).toBe('/topic/2')
   expect(getDashboardProgress).toHaveBeenCalled()
 })
 
@@ -80,12 +106,39 @@ test('a returning student sees where to continue, suggestions with reasons and t
   expect(cards[1].textContent).toContain('Algebraic manipulation is your lowest-scoring subtopic so far, at 25%.')
 
   const side = screen.getByRole('complementary', { name: 'Your progress' })
-  expect(within(side).getByText('4 of 6')).toBeTruthy()
-  expect(within(side).getByText('63%')).toBeTruthy()
   expect(within(side).getByRole('listitem', { name: 'Today, practised' })).toBeTruthy()
+  expect(within(side).getByText('Days practised')).toBeTruthy()
+  // The number of answers checked needs the all-topics summary.
+  expect(within(side).queryByText('Answers checked')).toBeNull()
 })
 
-test('the top bar marks the current section and is hidden in the workspace', async () => {
+test('with the all-topics summary, home opens the latest topic and shows the streak, a mistake and the syllabus', async () => {
+  withOverview()
+  returningStudent()
+  renderAt('/')
+  await screen.findByRole('region', { name: 'Writing an expression' })
+  expect(getQuestionBank).toHaveBeenCalledWith('2')
+  expect(getQuestionBank).not.toHaveBeenCalledWith('1')
+  expect(screen.getByRole('link', { name: '2-day streak. Done for today.' }).getAttribute('href')).toBe('/progress')
+
+  const side = screen.getByRole('complementary', { name: 'Your progress' })
+  expect(within(side).getByText('Answers checked').nextSibling.textContent).toBe('5')
+  const mistake = within(side).getByRole('region', { name: 'Mistake to watch' })
+  expect(mistake.textContent).toContain('Moves a term to the other side of an equation without changing its sign')
+  expect(mistake.textContent).toContain('Seen 4 times in your checked answers · 2.5 Equations')
+  expect(within(mistake).getByRole('link', { name: 'Practise this' }).getAttribute('href')).toBe('/topic/2/2.5')
+
+  const syllabusMap = screen.getByRole('region', { name: 'Your syllabus' })
+  const algebra = within(syllabusMap).getByRole('link', { name: /Algebra and graphs/ })
+  expect(algebra.textContent).toContain('Current')
+  expect(algebra.textContent).toContain('4 of 6 tried')
+  expect(algebra.textContent).toContain('Developing')
+  // A topic with marks but no trusted skill estimate shows its average instead of a level.
+  expect(within(syllabusMap).getByRole('link', { name: /Number/ }).textContent).toContain('1 of 3 tried50% average')
+  expect(syllabusMap.querySelectorAll('.hm-tile[aria-disabled="true"]')).toHaveLength(7)
+})
+
+test('the navigation marks the current section and is hidden in the workspace', async () => {
   renderAt('/topic/2')
   const nav = await screen.findByRole('navigation', { name: 'Main' })
   expect(within(nav).getByRole('link', { name: 'Practice' }).getAttribute('aria-current')).toBe('page')
@@ -95,7 +148,8 @@ test('the top bar marks the current section and is hidden in the workspace', asy
   expect(within(await screen.findByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Progress' }).getAttribute('aria-current')).toBe('page')
   cleanup()
   renderAt('/topic/2/practice?question=qa')
-  await screen.findByRole('navigation', { name: 'Question navigation' })
+  // The workspace is a large lazy-loaded page; give its first load room on a busy machine.
+  await screen.findByRole('navigation', { name: 'Question navigation' }, { timeout: 5000 })
   expect(screen.queryByRole('navigation', { name: 'Main' })).toBeNull()
 })
 
@@ -167,7 +221,17 @@ test('trusted skill estimates choose the focus area, the suggestion and the skil
   expect(rows.map((row) => row.cells[0].textContent)).toEqual([
     '2.2Algebraic manipulation', '2.1Introduction to algebra',
     '2.3Algebraic fractionsFocus areaWeakest skill: Manipulate algebraic fractions, including adding, subtracting, multiplying and…'])
-  expect(rows.map((row) => row.cells[3].textContent)).toEqual(['Too early to tell', 'Strong, estimated 82%', 'Needs work, estimated 31%'])
+  expect(rows.map((row) => row.cells[3].textContent)).toEqual(['Too early to tell1 skill in Algebraic manipulation',
+    'Strong, estimated 82%1 skill in Introduction to algebra', 'Needs work, estimated 31%1 skill in Algebraic fractions'])
+  // Each subtopic opens to show the skills behind its level.
+  const toggle = within(table).getByRole('button', { name: '1 skill in Algebraic fractions' })
+  expect(toggle.getAttribute('aria-expanded')).toBe('false')
+  fireEvent.click(toggle)
+  expect(toggle.getAttribute('aria-expanded')).toBe('true')
+  const skillList = within(table).getByRole('list', { name: 'Skills in Algebraic fractions' })
+  expect(skillList.textContent).toBe(`${fractions}Needs work`)
+  fireEvent.click(toggle)
+  expect(within(table).queryByRole('list', { name: 'Skills in Algebraic fractions' })).toBeNull()
   cleanup()
 
   renderAt('/topic/2')
@@ -191,3 +255,56 @@ test('progress reports when its compact projection is unavailable', async () => 
   await waitFor(() => expect(screen.getByText('Your progress could not be loaded right now. Please try again later.')).toBeTruthy())
   expect(screen.queryByRole('region', { name: 'Full marks without help' })).toBeNull()
 })
+
+test('progress shows the streak, all-topics totals and mistakes, and switches topic with the tabs', async () => {
+  withOverview()
+  returningStudent()
+  renderAt('/progress')
+  // Opens the topic practised most recently.
+  const tabs = await screen.findByRole('navigation', { name: 'Topics' })
+  expect(within(tabs).getByRole('link', { name: '2 Algebra and graphs' }).getAttribute('aria-current')).toBe('true')
+  await waitFor(() => expect(getDashboardProgress).toHaveBeenCalledWith('2'))
+
+  const streak = screen.getByRole('region', { name: '2-day streak' })
+  expect(streak.textContent).toContain('Done for today · Best 2 days')
+  expect(within(streak).getByRole('img', { name: 'Practised on 2 days in the last 4 weeks' })).toBeTruthy()
+  const overall = screen.getByRole('region', { name: 'All topics' })
+  expect([...overall.querySelectorAll('dt')].map((term) => `${term.textContent}: ${term.nextSibling.textContent}`))
+    .toEqual(['Questions tried: 5 of 9', 'Average score: 60%', 'Full marks without help: 1'])
+  const mistakes = screen.getByRole('region', { name: 'Mistakes to watch' })
+  expect(within(mistakes).getByRole('link', { name: 'Practise 2.5 Equations' }).getAttribute('href')).toBe('/topic/2/2.5')
+  expect(mistakes.textContent).toContain('1 mistake put right so far')
+  expect((await screen.findByRole('region', { name: 'Questions tried' })).querySelector('.pg-number').textContent).toBe('4 of 6')
+
+  // The summary and the tabs stay on screen while the next topic loads.
+  fireEvent.click(within(tabs).getByRole('link', { name: '1 Number' }))
+  expect(within(tabs).getByRole('link', { name: '1 Number' }).getAttribute('aria-current')).toBe('true')
+  expect(screen.getByRole('region', { name: 'All topics' })).toBeTruthy()
+  await waitFor(() => expect(getDashboardProgress).toHaveBeenCalledWith('1'))
+})
+
+test('with work in another topic, an unstarted topic invites practice instead of the new-student message', async () => {
+  withOverview()
+  renderAt('/progress?topic=1')
+  expect(await screen.findByRole('heading', { name: 'You have not started Number yet' })).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Start practising' }).getAttribute('href')).toBe('/topic/1')
+  expect(screen.queryByRole('heading', { name: 'Your progress will appear here' })).toBeNull()
+  expect(screen.getByRole('region', { name: 'All topics' })).toBeTruthy()
+})
+
+test('the account menu holds the theme switch and sign out', async () => {
+  renderAt('/topic/2')
+  const account = await screen.findByRole('button', { name: 'Account' })
+  expect(screen.queryByRole('menu')).toBeNull()
+  fireEvent.click(account)
+  const menu = screen.getByRole('menu', { name: 'Account' })
+  expect(menu.textContent).toContain('student@example.com')
+  expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Dark mode', 'Sign out'])
+  fireEvent.click(within(menu).getByRole('menuitem', { name: 'Dark mode' }))
+  expect(document.documentElement.dataset.theme).toBe('dark')
+  expect(within(menu).getByRole('menuitem', { name: 'Light mode' })).toBeTruthy()
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(screen.queryByRole('menu')).toBeNull()
+  expect(account.getAttribute('aria-expanded')).toBe('false')
+})
+

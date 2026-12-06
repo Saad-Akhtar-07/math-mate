@@ -134,13 +134,16 @@ function SavedPages({ attachments, ready, onRemove }) {
   </div>
 }
 
-function SlowNotice() {
+// Says where the check has got to, from the job's real status: waiting in the queue, then being marked.
+function SlowNotice({ status }) {
   const [slow, setSlow] = useState(false)
   useEffect(() => {
     const timer = setTimeout(() => setSlow(true), 10000)
     return () => clearTimeout(timer)
   }, [])
-  return <span>{slow ? 'This is taking longer than usual. You can keep working while it finishes.' : 'This can take a few seconds.'}</span>
+  if (slow) return <span>This is taking longer than usual. You can keep working while it finishes.</span>
+  return <span>{status === 'processing' ? 'The marker is reading your working now.'
+    : status === 'pending' ? 'Waiting for the marker. This can take a few seconds.' : 'This can take a few seconds.'}</span>
 }
 
 // The outcome of the latest check, shown beside the working. Feedback itself is in the tutor column.
@@ -150,7 +153,8 @@ function ResultStrip({ review, checking, error, assisted, onNext, nextLabel }) {
   if (checking) {
     return <div className="ws-result is-brand" role="status">
       <LoaderCircle className="spin" size={20} aria-hidden="true" />
-      <div><strong>Checking your working…</strong><SlowNotice /></div>
+      <div><strong>Checking your working…</strong><SlowNotice status={review?.status} /></div>
+      <span className="progress-line ws-result-progress" aria-hidden="true" />
     </div>
   }
   if (error) return <div className="ws-result is-bad" role="alert"><RotateCcw size={20} aria-hidden="true" /><div><strong>Your work could not be checked</strong><span>{error}</span></div></div>
@@ -280,6 +284,7 @@ export default function PartCard({
   const pendingPhotos = uploadQueue.filter((item) => item.status !== 'saved').length
   const primaryPhoto = attachments.find((item) => item.role === 'primary_visual' && item.visual_source === 'photo')
   const supportingPages = attachments.filter((item) => item.role !== 'primary_visual')
+  const removePrimaryPhoto = primaryPhoto ? () => onRemoveAttachment(primaryPhoto.id) : null
   const canvasWork = visualAnswer?.primary_source === 'canvas' && visualAnswer.objects?.length > 0
   const visualReady = !part.visualResponse || (visualAnswer?.primary_source === 'photo' ? Boolean(primaryPhoto) : canvasWork)
   const hasWork = Boolean(answer.trim() || attachments.length || canvasWork)
@@ -313,10 +318,13 @@ export default function PartCard({
 
     {part.visualResponse && (visualBlock
       ? <VisualResponseEditor block={visualBlock} value={visualAnswer} ready={ready} uploadsEnabled={uploadsEnabled} onChange={onVisualAnswerChange}
-          onPickPhoto={onPrimaryUpload} photoReady={Boolean(primaryPhoto)} registerExporter={registerVisualExporter} />
+          onPickPhoto={onPrimaryUpload} onRemovePhoto={removePrimaryPhoto} photoReady={Boolean(primaryPhoto)} registerExporter={registerVisualExporter} />
       : <div className="ws-visual-answer ws-photo-primary">
           <p>{primaryPhoto ? 'Your complete visual answer is ready.' : 'Upload one clear photo showing the complete graph or diagram.'}</p>
           <PhotoPicker primary disabled={!ready || !uploadsEnabled || uploadBusy} uploading={uploadBusy} onPick={(files) => onPrimaryUpload(files.slice(0, 1))} />
+          {removePrimaryPhoto && <button type="button" className="ws-photo-button" disabled={!ready} onClick={removePrimaryPhoto}>
+            <Trash2 size={17} aria-hidden="true" />Remove photo
+          </button>}
         </div>)}
     {part.visualResponse && !uploadsEnabled && <p className="ws-note">Visual checking is temporarily unavailable. Your drawing can still be saved.</p>}
 

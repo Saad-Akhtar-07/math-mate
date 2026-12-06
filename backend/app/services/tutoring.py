@@ -1,16 +1,22 @@
-"""Tutor sessions and turns: Sense (Observer) -> Decide (policy) -> Act (Composer).
+"""Tutor sessions and turns: Sense (Observer) -> Decide (policy, then bandit) -> Act (Composer).
 
 No database connection is held during a model call: the turn is committed as
 `processing`, the models run, and the result is committed in a new transaction.
 Streaming is only a view of the turn: a worker thread finishes and saves the
 turn even if the browser disconnects, and polling then shows the saved reply.
+
+When the bandit is switched on, it may swap the rules' approach for the equal-help
+alternative. Its scoreboard is read in the query that already gathers the turn's
+context, and its decision is logged and the previous one settled in the statement
+that already saves the reply, so the bandit adds no database round trip.
 """
 
 import json
 import logging
 import queue
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from decimal import Decimal
 
 from fastapi import HTTPException
 from fastapi.encoders import jsonable_encoder
@@ -19,9 +25,9 @@ from psycopg.types.json import Jsonb
 
 from ..ai.prompts import prompt
 from ..ai.types import AIError, user_message
-from ..core.config import ai_enabled
+from ..core.config import ai_enabled, ai_settings, bandit_settings
 from ..db.connection import connect
-from ..tutoring import composer, observer, policy
+from ..tutoring import bandit, composer, observer, policy
 from ..tutoring.leak_guard import without_student_text
 from ..tutoring.part_context import build_part_context
 from . import learning
@@ -46,6 +52,24 @@ class TurnPlan:
     mastery: float | None
     confidence: float
     misconception_seen: int
+    bandit_on: bool = False
+    board: dict = field(default_factory=dict)   # (level, approach) -> (wins, losses), real data only
+    data_source: str = 'real'
+
+
+def policy_version():
+    return bandit.POLICY_VERSION if bandit_settings().enabled else policy.POLICY_VERSION
+
+
+def data_source(owner):
+    """Fake-AI turns and listed team accounts are test data: logged, but never learned from."""
+    if ai_settings().provider == 'fake' or str(owner).lower() in bandit_settings().test_user_ids:
+        return 'test'
+    return 'real'
+
+
+def scoreboard(rows):
+    return {(int(level), move): (float(wins), float(losses)) for level, move, wins, losses in rows or []}
 
 
 def serialize_turn(row, part_id):
@@ -64,8 +88,21 @@ def sweep_stale_turns(cursor):
         where status = 'processing' and updated_at < now() - interval '2 minutes' ''')
 
 
+def settle_by_marker(cursor, open_decision, mark_result):
+    """The student checked their work before their next chat attempt: the Marker scores the open decision."""
+    outcome = bandit.after_marking(open_decision.get('points_lost') or [], mark_result.awarded_point_ids,
+                                   mark_result.full_marks)
+    score = outcome.score if outcome.action == bandit.SCORE else None
+    cursor.execute('''update math_mate.tutor_bandit_decisions set score = %(score)s,
+            score_source = case when %(scored)s then 'marker' end, closed_at = now()
+        where id = %(id)s and closed_at is null''',
+        {'score': score, 'scored': score is not None, 'id': open_decision['id']})
+
+
 def after_assessment(cursor, user_id, part_id, assessment_id, session, mark_result):
     """Advance or resolve the tutoring loop once a submission has been marked."""
+    if session and session.get('open_decision'):
+        settle_by_marker(cursor, session['open_decision'], mark_result)
     if mark_result.full_marks:
         if session:
             cursor.execute('''update math_mate.tutor_sessions set state = %s, current_assessment_id = %s,
@@ -79,7 +116,7 @@ def after_assessment(cursor, user_id, part_id, assessment_id, session, mark_resu
         on conflict (user_id, question_part_id) where state = 'active' do update set
             current_assessment_id = excluded.current_assessment_id, mistake_index = 0,
             level = least(math_mate.tutor_sessions.level, %s), no_progress_streak = 0, updated_at = now()''',
-        (user_id, part_id, assessment_id, policy.POLICY_VERSION, CARRIED_LEVEL_LIMIT))
+        (user_id, part_id, assessment_id, policy_version(), CARRIED_LEVEL_LIMIT))
 
 
 def _active_session(cursor, owner, part_id):
@@ -90,7 +127,7 @@ def _active_session(cursor, owner, part_id):
         return session
     cursor.execute('''insert into math_mate.tutor_sessions (user_id, question_part_id, policy_version)
         values (%s, %s, %s) on conflict (user_id, question_part_id) where state = 'active' do nothing
-        returning *''', (owner, part_id, policy.POLICY_VERSION))
+        returning *''', (owner, part_id, policy_version()))
     session = cursor.fetchone()
     if session:
         return session
@@ -173,11 +210,20 @@ def start_turn(part_id, body, owner):
             session = _active_session(cursor, owner, part_id)
             turn = _insert_turn(cursor, session, owner, body)
 
-        cursor.execute('''select (select result -> 'mistakes' from math_mate.assessments where id = %s) as mistakes,
+        bandit_on = bandit_settings().enabled
+        # The bandit's scoreboard rides along in the same round trip: scored real rows of this bandit version.
+        cursor.execute('''select (select result -> 'mistakes' from math_mate.assessments where id = %(assessment)s) as mistakes,
             (select coalesce(jsonb_agg(recent order by recent.created_at), '[]') from (
                 select learner_message, tutor_message, teaching_move, created_at from math_mate.tutor_turns
-                where session_id = %s and status = 'completed' order by created_at desc limit 6) recent) as recent''',
-            (session['current_assessment_id'], session['id']))
+                where session_id = %(session)s and status = 'completed' order by created_at desc limit 6) recent) as recent,
+            (select coalesce(jsonb_agg(jsonb_build_array(board.level, board.chosen, board.wins, board.losses)), '[]') from (
+                select level, chosen, sum(score) as wins, sum(1 - score) as losses
+                from math_mate.tutor_bandit_decisions
+                where %(bandit_on)s and bandit_version = %(bandit_version)s and data_source = 'real'
+                    and score is not null
+                group by level, chosen) board) as board''',
+            {'assessment': session['current_assessment_id'], 'session': session['id'],
+             'bandit_on': bandit_on, 'bandit_version': bandit.BANDIT_VERSION})
         history = cursor.fetchone()
         mistakes = history['mistakes'] or []
         index = session['mistake_index']
@@ -192,6 +238,7 @@ def start_turn(part_id, body, owner):
             learner_card=learning.learner_card(profile, context),
             typed_work=row['typed_work'] or '', mastery=mastery, confidence=confidence,
             misconception_seen=learning.misconception_seen(profile, (mistake or {}).get('misconception_id')),
+            bandit_on=bandit_on, board=scoreboard(history['board']), data_source=data_source(owner),
         )
     return plan
 
@@ -218,7 +265,12 @@ def produce(plan, emit):
             mistakes_remaining=plan.mistakes_remaining,
             last_move=plan.recent[-1]['teaching_move'] if plan.recent else None,
         )
-        decision = policy.decide(state)
+        decision, choice = policy.decide(state), None
+        if plan.bandit_on:
+            # The rules chose the level; the bandit may only swap in the equal-help alternative.
+            decision, choice = bandit.apply(decision, state, plan.board)
+        # This turn settles the session's open bandit decision, even when the bandit is now off.
+        outcome = bandit.after_turn(turn['intent'], observation)
         emit('start', serialize_turn({**turn, 'teaching_move': decision.move}, plan.part_id))
         mistake = reply_mistake(plan, decision)
         if composer.needs_model(decision.move):
@@ -241,7 +293,7 @@ def produce(plan, emit):
         else:
             text = composer.template_text(decision)
             emit('delta', {'text': text})
-        emit('done', finish_turn(plan, state, decision, observation, text.strip()))
+        emit('done', finish_turn(plan, state, decision, observation, text.strip(), choice, outcome))
     except AIError as error:
         emit('error', fail_turn(plan, error.code))
     except Exception:
@@ -249,15 +301,52 @@ def produce(plan, emit):
         emit('error', fail_turn(plan, 'internal'))
 
 
-def finish_turn(plan, state, decision, observation, text):
-    # One statement updates the session and saves the reply atomically.
+def bandit_values(plan, state, choice, outcome):
+    """Statement parameters for settling the open bandit decision and logging this turn's choice."""
+    score = outcome.score if outcome.action == bandit.SCORE else None
+    values = {
+        # A new choice also closes any decision still open, so a session never has two.
+        'settle': outcome.action in (bandit.SCORE, bandit.CLOSE) or choice is not None,
+        'score': score, 'scored': score is not None, 'decided': choice is not None,
+        'owner': plan.owner, 'bandit_version': bandit.BANDIT_VERSION, 'source': plan.data_source,
+        'assessment': None, 'mistake_index': None, 'mistake_type': None, 'skill': None, 'choice_level': None,
+        'default': None, 'alternative': None, 'chosen': None, 'chance': None,
+    }
+    if choice:
+        values.update({
+            'skill': policy.skill(state) or 'too_early', 'choice_level': choice.level,
+            'default': choice.approaches[0], 'alternative': choice.approaches[1], 'chosen': choice.move,
+            'chance': Decimal(str(choice.chance)),
+        })
+        if plan.mistake:
+            values.update({'assessment': plan.session['current_assessment_id'],
+                           'mistake_index': plan.session['mistake_index'], 'mistake_type': plan.mistake.get('type')})
+    return values
+
+
+def finish_turn(plan, state, decision, observation, text, choice=None, outcome=None):
+    # One statement updates the session, settles the open bandit decision, logs this turn's bandit
+    # choice and saves the reply atomically.
+    outcome = outcome or bandit.Outcome(bandit.WAIT)
     with connect(autocommit=True) as connection, connection.cursor(row_factory=dict_row) as cursor:
         cursor.execute('''with session as (update math_mate.tutor_sessions set level = %(level)s,
                 max_assistance = greatest(max_assistance, %(assistance)s),
                 no_progress_streak = case when %(reset)s then 0 else no_progress_streak + %(increase)s end,
                 turn_count = turn_count + 1, mistake_index = mistake_index + %(next)s,
                 solution_shown = solution_shown or %(solution)s, policy_version = %(policy)s, updated_at = now()
-                where id = %(session)s)
+                where id = %(session)s),
+            settled as (update math_mate.tutor_bandit_decisions set score = %(score)s,
+                    score_source = case when %(scored)s then 'listener' end, closed_at = now()
+                where session_id = %(session)s and closed_at is null and %(settle)s returning id),
+            -- Reading "settled" first closes the open decision before the new one is logged (one open per session).
+            decided as (insert into math_mate.tutor_bandit_decisions (turn_id, session_id, user_id, assessment_id,
+                    mistake_index, mistake_type, skill_category, level, approach_default, approach_alternative,
+                    chosen, chance, bandit_version, policy_version, data_source)
+                select %(turn)s::uuid, %(session)s::uuid, %(owner)s::uuid, %(assessment)s::uuid,
+                    %(mistake_index)s::smallint, %(mistake_type)s::text, %(skill)s::text, %(choice_level)s::smallint,
+                    %(default)s::text, %(alternative)s::text, %(chosen)s::text, %(chance)s::numeric,
+                    %(bandit_version)s::text, %(policy)s::text, %(source)s::text
+                where %(decided)s and (select count(*) from settled) >= 0)
             update math_mate.tutor_turns set status = 'completed', observation = %(observation)s,
                 decision_state = %(state)s, teaching_move = %(move)s, assistance = %(assistance)s, reason = %(reason)s,
                 tutor_message = %(text)s, error_code = null, policy_version = %(policy)s, prompt_version = %(prompt)s,
@@ -265,12 +354,14 @@ def finish_turn(plan, state, decision, observation, text):
             where id = %(turn)s returning *''', {
                 'level': decision.level, 'assistance': decision.assistance, 'reset': decision.streak == 'reset',
                 'increase': int(decision.streak == 'increase'), 'next': int(decision.next_mistake),
-                'solution': decision.move == 'full_solution', 'policy': policy.POLICY_VERSION,
+                'solution': decision.move == 'full_solution',
+                'policy': bandit.POLICY_VERSION if plan.bandit_on else policy.POLICY_VERSION,
                 'session': plan.session['id'], 'turn': plan.turn['id'],
                 'observation': Jsonb(observation.model_dump()) if observation else None,
                 'state': Jsonb(state.snapshot()), 'move': decision.move, 'reason': decision.reason,
                 'text': text[:2000] or composer.fallback_text(decision, plan.context, reply_mistake(plan, decision)),
-                'prompt': prompt('composer').version if composer.needs_model(decision.move) else None})
+                'prompt': prompt('composer').version if composer.needs_model(decision.move) else None,
+                **bandit_values(plan, state, choice, outcome)})
         return serialize_turn(cursor.fetchone(), plan.part_id)
 
 

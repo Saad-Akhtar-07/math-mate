@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { getQuestionBank } from '../api/content.js'
+import { clearProgressCache } from '../api/progressCache.js'
 import { getDashboardProgress } from '../api/submissions.js'
 import SubtopicPage from '../pages/SubtopicPage.jsx'
 
@@ -37,6 +38,7 @@ const row = (list, title) => within(list).getByText(title).closest('a')
 
 beforeEach(() => {
   vi.clearAllMocks()
+  clearProgressCache()
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   getQuestionBank.mockResolvedValue({ questions })
   getDashboardProgress.mockResolvedValue({
