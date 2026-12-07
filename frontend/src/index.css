@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+/* Mobile-first breakpoints matching the existing shell boundaries. */
+@theme {
+  --breakpoint-math-tablet: 45.0625rem;
+  --breakpoint-math-auth-split: 56.3125rem;
+  --breakpoint-math-workspace-split: 64rem;
+  --breakpoint-math-sidebar: 68.75rem;
+}
+
 :root {
   --header-height: 64px;
   font-family: var(--font-text);
@@ -11,12 +19,12 @@
 
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
-body { margin: 0; min-width: 320px; min-height: 100vh; background: var(--background); font-size: 16px; line-height: 1.55; transition: color 160ms ease, background-color 160ms ease; }
+body { margin: 0; min-width: 320px; min-height: 100vh; background: var(--background); font-size: var(--type-body); line-height: var(--leading-body); transition: color var(--motion-normal) var(--ease-out), background-color var(--motion-normal) var(--ease-out); }
 a { color: inherit; text-decoration: none; }
 button, input, select, textarea { font: inherit; }
 button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
-:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 3px; }
-::selection { background: var(--accent-soft); }
+:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+::selection { background: var(--lavender); color: var(--on-lavender); }
 
 .skip-link { position: fixed; z-index: 100; top: 8px; left: 8px; padding: 10px 14px; border-radius: 6px; color: var(--surface); background: var(--primary); font-size: 13px; font-weight: 600; transform: translateY(-150%); transition: transform 140ms; }
 .skip-link:focus { transform: translateY(0); }
@@ -24,7 +32,7 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 
 .brand { display: inline-flex; align-items: center; gap: 12px; min-height: 44px; font-size: 14px; font-weight: 600; white-space: nowrap; }
 
-.theme-toggle { min-width: 76px; min-height: 44px; padding: 0 10px; border: 1px solid var(--border); border-radius: 7px; color: var(--text-secondary); background: var(--surface); display: inline-flex; align-items: center; justify-content: center; gap: 7px; font-size: 12px; cursor: pointer; transition: color 140ms, border-color 140ms, background-color 140ms; }
+.theme-toggle { min-width: 76px; min-height: 44px; padding: 0 10px; border: var(--border-width) solid var(--border); border-radius: var(--radius-control); color: var(--text-secondary); background: var(--surface); display: inline-flex; align-items: center; justify-content: center; gap: 7px; font-size: 12px; cursor: pointer; transition: color var(--motion-fast), border-color var(--motion-fast), background-color var(--motion-fast); }
 .theme-toggle:hover { color: var(--primary); border-color: var(--text-tertiary); background: var(--surface-subtle); }
 
 .section-intro { max-width: 1360px; margin: 0 auto; padding: 72px 40px 46px; display: grid; grid-template-columns: 1fr auto; align-items: end; }

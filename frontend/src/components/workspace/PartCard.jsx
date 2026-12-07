@@ -1,4 +1,4 @@
-import { ArrowRight, Camera, Check, ChevronDown, Eye, ImageUp, ListChecks, LoaderCircle, RotateCcw, Trash2 } from 'lucide-react'
+import { ArrowRight, Camera, Check, ChevronDown, Eye, ImageUp, Lightbulb, ListChecks, LoaderCircle, RotateCcw, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { getQuestionPartSolution } from '../../api/content.js'
 import { getResponseSubmissions } from '../../api/submissions.js'
@@ -180,6 +180,7 @@ function ResultStrip({ review, checking, error, assisted, onNext, nextLabel }) {
   return <div className={`ws-result is-${tone}`}>
     <span className="ws-result-icon" aria-hidden="true">{full ? <Check size={18} strokeWidth={2.6} /> : <RotateCcw size={18} />}</span>
     <div>
+      <span className="ws-result-verdict">{full ? 'Correct' : review.marks_awarded > 0 ? 'Partially correct' : 'No marks awarded'}</span>
       <strong>{review.marks_awarded} of {review.marks_maximum} marks</strong>
       <span>Attempt {review.attempt_number} · {assisted ? 'With tutor help' : 'Independent'}{!full && issueCount ? ` · ${issueCount} ${issueCount === 1 ? 'step' : 'steps'} to review` : ''}</span>
     </div>
@@ -276,7 +277,7 @@ export default function PartCard({
   part, prompt, expanded, status, onExpand, mode, aiMarkable,
   answer, attachments, saveState, saveMessage, ready, submitted, uploadsEnabled, showHistory,
   review, checking, checkError, assisted, tutorBusy, onNext, nextLabel,
-  onAnswerChange, onCheck, onSubmit, onActivate,
+  onAnswerChange, onCheck, onSubmit, onActivate, onOpenTutor, deviceOnly,
   onUpload, onRemoveAttachment, uploadQueue = [], uploadBusy, uploadBlocked, onRetryUpload, onDiscardUpload,
   visualAnswer, visualBlock, onVisualAnswerChange, onPrimaryUpload, registerVisualExporter,
 }) {
@@ -335,6 +336,7 @@ export default function PartCard({
           {saveState === 'saved' && <Check size={14} strokeWidth={2.4} aria-hidden="true" />}{statusText}
         </span>}
       </div>
+      <p className="ws-working-guide">{deviceOnly ? 'Working is saved in this browser.' : 'Working autosaves as you type.'}</p>
       <WorkingEditor part={part} value={answer} ready={ready} onChange={onAnswerChange}
         uploadsEnabled={uploadsEnabled} pageCount={attachments.length + pendingPhotos} uploading={saveState === 'uploading'} onPickPhotos={onUpload} />
     </div>
@@ -343,10 +345,14 @@ export default function PartCard({
     <SavedPages attachments={supportingPages} ready={ready} onRemove={onRemoveAttachment} />
 
     {mode === 'submit' && aiMarkable === false && <p className="ws-note">AI checking is not available for graph or diagram answers yet. Submit your work, then compare it with the mark scheme.</p>}
-    {mode === 'check' && <ResultStrip key={review?.id || 'none'} review={review}checking={checking} error={checkError} assisted={assisted} onNext={onNext} nextLabel={nextLabel} />}
+    {mode === 'check' && <ResultStrip key={review?.id || 'none'} review={review} checking={checking} error={checkError} assisted={assisted} onNext={onNext} nextLabel={nextLabel} />}
+    {mode === 'submit' && submitted && <div className="ws-result is-brand" role="status">
+      <Check size={20} aria-hidden="true" /><div><strong>Answer submitted</strong><span>Compare your work with the mark scheme.</span></div>
+    </div>}
 
     <div className="ws-part-foot">
       <div className="ws-part-links">
+        {onOpenTutor && <button type="button" className="ws-link-button ws-part-help" aria-controls="ai-tutor-panel" onClick={onOpenTutor}><Lightbulb size={16} aria-hidden="true" />Hints &amp; tutor</button>}
         <button type="button" className="ws-link-button" aria-expanded={panel === 'scheme'} aria-controls={`${part.id}-scheme`} onClick={() => togglePanel('scheme')}>{panel === 'scheme' ? 'Hide mark scheme' : 'Show mark scheme'}</button>
         {showHistory && <button type="button" className="ws-link-button" aria-expanded={panel === 'history'} onClick={() => togglePanel('history')}>{panel === 'history' ? 'Hide earlier attempts' : 'Earlier attempts'}</button>}
       </div>

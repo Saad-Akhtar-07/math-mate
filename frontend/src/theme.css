@@ -7,7 +7,7 @@
  */
 :root {
   /* Surfaces */
-  --bg: #f6f5f0;
+  --bg: #F8F7F3;
   --surface: #ffffff;
   --surface-2: #f0efe8;
   --surface-3: #e7e5dc;
@@ -21,11 +21,13 @@
   --ink-3: #626677;
 
   /* Actions and selection */
-  --brand: #3446d6;
-  --brand-hover: #2a39b8;
+  --brand: #414A9B;
+  --brand-hover: #343D83;
   --on-brand: #ffffff;
-  --brand-soft: #e9ebfb;
-  --brand-on-soft: #2433a8;
+  --lavender: #EDE9FA;
+  --on-lavender: #453879;
+  --brand-soft: var(--lavender);
+  --brand-on-soft: var(--on-lavender);
 
   /* Marks: full, partial, try again. Always paired with text or an icon, never colour alone. */
   --good: #18704a;
@@ -35,6 +37,8 @@
   --part-soft: #fbefd9;
   --bad: #b3392a;
   --bad-soft: #fbe7e2;
+  --info: #245C87;
+  --info-soft: #E6F1FA;
 
   /* Streak and celebration: the one warm accent. */
   --flame: #e8590c;
@@ -57,13 +61,13 @@
   --strand-data-ink: #9c4708;
 
   /* The one filled panel on a page (the next thing to do). */
-  --hero: #2a39b8;
+  --hero: var(--brand);
   --hero-line: rgba(255, 255, 255, .09);
   --hero-ink: #ffffff;
   --hero-ink-2: #d5d9f6;
   --hero-chip: rgba(255, 255, 255, .14);
   --hero-button: #ffffff;
-  --hero-button-ink: #2433a8;
+  --hero-button-ink: var(--brand);
 
   /* Question diagrams and graphs */
   --diagram-ink: #1a1c29;
@@ -79,37 +83,62 @@
   /* Type */
   --font-text: "Atkinson Hyperlegible Next Variable", "Atkinson Hyperlegible", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-display: "Bricolage Grotesque Variable", "Atkinson Hyperlegible Next Variable", ui-sans-serif, system-ui, sans-serif;
+  --type-caption: .8125rem;
+  --type-small: .875rem;
+  --type-body: 1rem;
+  --type-lead: 1.0625rem;
+  --type-heading: 1.375rem;
+  --type-page-title: clamp(2rem, 4vw, 2.625rem);
+  --leading-body: 1.55;
+  --leading-heading: 1.08;
+  --weight-strong: 700;
+
+  /* Spacing scale in 8px steps, with a half-step for small details. */
+  --space-half: 4px;
+  --space-1: 8px;
+  --space-2: 16px;
+  --space-3: 24px;
+  --space-4: 32px;
+  --space-5: 40px;
+  --space-6: 48px;
+  --space-8: 64px;
 
   /* Shape */
+  --border-width: 1px;
+  --radius-control: 12px;
+  --radius-card: 16px;
   --radius-sm: 10px;
-  --radius-md: 14px;
-  --radius-lg: 18px;
-  --radius-xl: 22px;
+  --radius-md: var(--radius-control);
+  --radius-lg: var(--radius-card);
+  --radius-xl: var(--radius-card);
   --radius-pill: 999px;
 
+  --motion-fast: 140ms;
+  --motion-normal: 160ms;
   --ease-out: cubic-bezier(.2, .7, .2, 1);
+  --focus-ring: var(--brand);
 
   color-scheme: light;
 }
 
 :root[data-theme="dark"] {
-  --bg: #0f1016;
-  --surface: #171922;
-  --surface-2: #1f222d;
-  --surface-3: #282c39;
-  --line: #2a2e3b;
-  --line-subtle: #23262f;
-  --line-strong: #3b4052;
+  --bg: #141420;
+  --surface: #1C1D2C;
+  --surface-2: #252639;
+  --surface-3: #303249;
+  --line: #35364C;
+  --line-subtle: #2C2D40;
+  --line-strong: #555770;
 
   --ink: #ecedf3;
   --ink-2: #b4b8c6;
   --ink-3: #9095a6;
 
-  --brand: #8e9cff;
-  --brand-hover: #a6b1ff;
-  --on-brand: #0f1016;
-  --brand-soft: #232849;
-  --brand-on-soft: #c7cdff;
+  --brand: #AEB6FF;
+  --brand-hover: #C3C9FF;
+  --on-brand: #181A32;
+  --lavender: #352E50;
+  --on-lavender: #E3D8FF;
 
   --good: #5fd49f;
   --good-soft: #12291f;
@@ -118,6 +147,8 @@
   --part-soft: #2e2414;
   --bad: #f48e7d;
   --bad-soft: #341a19;
+  --info: #96CCF3;
+  --info-soft: #1B3449;
 
   --flame: #ff9a52;
   --flame-soft: #33200f;
@@ -136,18 +167,18 @@
   --strand-data-soft: #33200f;
   --strand-data-ink: #ffc594;
 
-  --hero: #1d2254;
+  --hero: #292F61;
   --hero-line: rgba(255, 255, 255, .06);
   --hero-ink: #ecedf3;
   --hero-ink-2: #b9bfe6;
   --hero-chip: rgba(255, 255, 255, .1);
-  --hero-button: #8e9cff;
-  --hero-button-ink: #0f1016;
+  --hero-button: var(--brand);
+  --hero-button-ink: var(--on-brand);
 
   --diagram-ink: #ecedf3;
   --diagram-muted: #9095a6;
-  --diagram-grid: #2e3240;
-  --diagram-paper: #171922;
+  --diagram-grid: var(--line);
+  --diagram-paper: var(--surface);
 
   --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 10px 30px rgba(0, 0, 0, .25);
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, .3);
@@ -173,6 +204,12 @@ h1, h2, .brand-name { font-family: var(--font-display); }
   --accent: var(--brand);
   --accent-soft: var(--brand-soft);
   --danger: var(--bad);
+  --success: var(--good);
+  --success-soft: var(--good-soft);
+  --warning: var(--part);
+  --warning-soft: var(--part-soft);
+  --error: var(--bad);
+  --error-soft: var(--bad-soft);
   --update-accent: var(--part-fill);
   --update-soft: var(--part-soft);
   --update-border: var(--part-fill);

@@ -1,0 +1,50 @@
+.ln-inner { gap: var(--space-3); }
+.ln-breadcrumbs, .ln-catalogue, .ln-subtopics { margin: 0; padding: 0; list-style: none; }
+.ln-breadcrumbs { display: flex; flex-wrap: wrap; gap: var(--space-half) var(--space-1); color: var(--ink-3); font-size: var(--type-small); }
+.ln-breadcrumbs li { display: flex; align-items: center; gap: var(--space-1); }
+.ln-breadcrumbs a { color: var(--brand); }
+.ln-breadcrumbs a:hover { text-decoration: underline; }
+
+.ln-resume { background: var(--lavender); color: var(--on-lavender); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2); }
+.ln-resume p { margin: var(--space-half) 0 0; }
+.ln-catalogue { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 275px), 1fr)); gap: var(--space-2); }
+.ln-topic { height: 100%; display: flex; flex-direction: column; gap: var(--space-2); transition: border-color var(--motion-fast); }
+.ln-topic:hover { border-color: var(--brand); }
+.ln-topic-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-1); }
+.ln-topic-head > svg { color: var(--brand); }
+.ln-topic p { flex: 1; margin: 0; color: var(--ink-2); }
+.ln-topic-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); padding-top: var(--space-1); border-top: 1px solid var(--line); color: var(--ink-3); font-size: var(--type-small); }
+
+.ln-reading-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(230px, 30%); align-items: start; gap: var(--space-2); }
+.ln-reading { display: grid; gap: var(--space-2); min-width: 0; }
+.ln-card { display: grid; gap: var(--space-1); min-width: 0; }
+.ln-card > p, .ln-callout p, .ln-check p, .ln-example p, .ln-completion p { margin: 0; }
+.ln-subtopics li + li { border-top: 1px solid var(--line); }
+.ln-subtopics a { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-1); padding: var(--space-1); border-radius: var(--radius-control); }
+.ln-subtopics a:hover, .ln-subtopics a[aria-current="page"] { background: var(--lavender); color: var(--on-lavender); }
+.ln-subtopic-title { display: grid; line-height: 1.35; }
+.ln-subtopic-title > span, .ln-code { color: var(--ink-3); font-size: var(--type-small); }
+.ln-code { font-variant-numeric: tabular-nums; }
+.ln-syllabus-list { display: grid; gap: var(--space-1); margin: 0; padding-inline-start: var(--space-3); list-style: disc; color: var(--ink-2); }
+.ln-objectives { border-top: 1px solid var(--line); padding-block: var(--space-1); }
+.ln-objectives summary { color: var(--ink); font-weight: var(--weight-strong); cursor: pointer; }
+.ln-objectives .ln-syllabus-list { margin-top: var(--space-1); }
+.ln-empty > svg { color: var(--brand); }
+.ln-empty > .db-button { justify-self: start; margin-top: var(--space-half); }
+
+.ln-callout, .ln-check, .ln-example { display: grid; gap: var(--space-1); margin: var(--space-1) 0 0; padding: var(--space-2); border-radius: var(--radius-card); }
+.ln-callout { border-inline-start: 3px solid var(--brand); background: var(--lavender); color: var(--on-lavender); }
+.ln-callout.is-warning { border-color: var(--warning); background: var(--warning-soft); color: var(--warning); }
+.ln-callout h3, .ln-check h3, .ln-example h3, .ln-callout dt { margin: 0; display: flex; align-items: center; gap: var(--space-1); font-weight: var(--weight-strong); }
+.ln-callout dd { margin: 0; }
+.ln-callout .math-display-wrapper, .ln-visual, .ln-example .display-math, .ln-check .display-math { max-width: 100%; overflow-x: auto; }
+.ln-visual figure img { max-width: 100%; height: auto; }
+.ln-check, .ln-example { border: 1px solid var(--line); background: var(--surface-2); }
+.ln-check button { justify-self: start; }
+.ln-example ol { margin: 0; padding-inline-start: var(--space-3); list-style: decimal; }
+.ln-example li + li { margin-top: var(--space-1); }
+.ln-completion { display: grid; justify-items: start; gap: var(--space-1); margin-top: var(--space-1); }
+
+@media (max-width: 800px) {
+  .ln-reading-grid { grid-template-columns: minmax(0, 1fr); }
+}

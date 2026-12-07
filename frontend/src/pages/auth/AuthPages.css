@@ -28,16 +28,14 @@
 .auth-label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
 .auth-label-row a { color: var(--brand); font-size: 13px; font-weight: 750; }
 .auth-label-row a:hover { color: var(--brand-hover); text-decoration: underline; text-underline-offset: 3px; }
-.auth-field input { width: 100%; min-height: 50px; padding: 11px 14px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); color: var(--ink); background: var(--surface); font: inherit; font-weight: 500; transition: border-color 140ms, box-shadow 140ms, background-color 140ms; }
-.auth-field input:hover { border-color: var(--ink-3); }
-.auth-field input:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
+.auth-field input { width: 100%; min-height: 50px; padding: 11px 14px; font: inherit; font-weight: 500; }
 .auth-password-input { position: relative; display: block; }
 .auth-password-input input { padding-right: 52px; }
 .auth-password-input button { position: absolute; top: 5px; right: 5px; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 8px; display: grid; place-items: center; color: var(--ink-3); background: transparent; cursor: pointer; }
 .auth-password-input button:hover { color: var(--ink); background: var(--surface-2); }
 .auth-password-note { margin: -10px 0 0; color: var(--ink-3); font-size: 13px; }
 
-.auth-primary { width: 100%; min-height: 50px; margin-top: 2px; padding: 11px 16px; border: 0; border-radius: var(--radius-sm); display: inline-flex; align-items: center; justify-content: center; gap: 9px; color: var(--on-brand); background: var(--brand); font: inherit; font-weight: 800; cursor: pointer; transition: background-color 140ms, transform 140ms var(--ease-out); }
+.auth-primary { width: 100%; min-height: 50px; margin-top: 2px; padding: 11px var(--space-2); border: 0; border-radius: var(--radius-control); display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); color: var(--on-brand); background: var(--brand); font: inherit; font-weight: 800; cursor: pointer; transition: background-color var(--motion-fast), transform var(--motion-fast) var(--ease-out); }
 .auth-primary:hover { background: var(--brand-hover); }
 .auth-primary:hover svg { transform: translateX(2px); }
 .auth-primary svg { transition: transform 140ms var(--ease-out); }

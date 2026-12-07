@@ -9,6 +9,7 @@
 .ws-header { flex: none; min-height: 60px; padding: 8px 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
 .ws-back { min-height: 44px; padding: 0 12px 0 8px; border-radius: var(--radius-md); display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; color: var(--ink); }
 .ws-back span { max-width: 280px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ws-back svg { flex: none; }
 .ws-back:hover { background: var(--surface-2); }
 .ws-question-nav { display: flex; align-items: center; gap: 6px; }
 .ws-question-nav > span { padding: 0 6px; font-size: 15px; color: var(--ink-2); white-space: nowrap; }
@@ -43,10 +44,12 @@
 .ws-conflict-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* Question */
-.ws-paper { display: flex; flex-direction: column; gap: 18px; }
+.ws-paper { display: flex; flex-direction: column; gap: var(--space-2); }
+.ws-paper-header { display: grid; gap: var(--space-1); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); box-shadow: var(--shadow-sm); }
+.ws-paper-source { margin: 0; color: var(--ink-2); font-size: var(--type-small); }
 .ws-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ws-meta-chip { padding: 5px 11px; border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--surface); color: var(--ink-2); font-size: 13px; font-weight: 700; }
-.ws-meta-marks { margin-left: auto; color: var(--ink-3); font-size: 14px; }
+.ws-meta-marks { padding: 5px 11px; border-radius: var(--radius-pill); background: var(--lavender); color: var(--on-lavender); font-size: var(--type-caption); font-weight: var(--weight-strong); }
 .ws-title { margin: 0; font-family: var(--font-display); font-size: 27px; font-weight: 700; line-height: 1.2; letter-spacing: -.015em; text-wrap: pretty; color: var(--ink); }
 .ws .question-stimulus { padding: 0; }
 .ws .question-paragraph { margin: 0 0 12px; font-size: 17px; line-height: 1.65; color: var(--ink); }
@@ -67,7 +70,7 @@
 .ws-part-preview .math-text { white-space: nowrap; }
 .ws-chevron { flex: none; color: var(--ink-3); }
 
-.ws-part.is-active { padding: 22px; display: flex; flex-direction: column; gap: 18px; border-color: var(--brand); box-shadow: 0 0 0 4px var(--brand-soft); }
+.ws-part.is-active { padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); border-color: color-mix(in srgb, var(--brand) 45%, var(--line)); box-shadow: var(--shadow-sm); }
 .ws-part-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .ws-part-pill { padding: 4px 12px; border-radius: var(--radius-pill); background: var(--brand-soft); color: var(--brand-on-soft); font-size: 15px; font-weight: 700; }
 .ws-part-marks { color: var(--ink-3); font-size: 14px; }
@@ -83,6 +86,9 @@
 .ws-working { display: flex; flex-direction: column; gap: 8px; }
 .ws-working-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .ws-working-head label { font-size: 15px; font-weight: 700; }
+.ws-working-guide { margin: 0; color: var(--ink-3); font-size: var(--type-small); }
+.ws-part-help { display: inline-flex; align-items: center; gap: var(--space-half); }
+.ws-result .ws-result-verdict { font-weight: var(--weight-strong); color: inherit; }
 .ws-save-status { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-3); font-size: 13px; text-align: right; }
 .ws-save-status.is-error { color: var(--bad); font-weight: 700; }
 .ws-editor { border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface); overflow: hidden; }
@@ -366,6 +372,10 @@ html.is-resizing-tutor, html.is-resizing-tutor * { cursor: col-resize !important
   .ws-nav-word { display: none; }
   .ws-header-actions { flex: none; }
   .ws-title { font-size: 23px; }
+  .ws-paper-header { padding: var(--space-2); }
+  .ws .question-paragraph, .ws .question-part-prompt .question-paragraph { font-size: var(--type-body); }
+  .ws-working-head { flex-wrap: wrap; gap: var(--space-half); }
+  .ws-save-status { text-align: start; }
   .ws-part.is-active { padding: 16px; }
   .ws-photo-actions { margin-left: 0; width: 100%; }
   .ws-photo-button { flex: 1 1 0; height: 44px; justify-content: center; }

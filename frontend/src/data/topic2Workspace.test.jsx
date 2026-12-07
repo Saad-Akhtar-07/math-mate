@@ -79,6 +79,24 @@ test('a calculator-paper list steps through its own questions and saves written 
   expect(screen.queryByText('Non-calculator')).toBeNull()
 })
 
+test('a status-filtered question set stays stable as work is saved and restores list filters on return', { timeout: 15000 }, async () => {
+  const expected = getSubtopicQuestions('2.8').filter((question) => !question.paper.calculatorAllowed)
+  render(<MemoryRouter initialEntries={['/topic/2/2.8?paper=non-calculator&status=new']}><Routes>
+    <Route path="/topic/:topicNumber/:subtopicNumber" element={<SubtopicPage />} />
+    <Route path="/topic/:topicNumber/practice" element={<QuestionPracticePage />} />
+  </Routes></MemoryRouter>)
+  const list = await screen.findByRole('region', { name: 'Questions' }, { timeout: 5000 })
+  fireEvent.click(within(list).getAllByRole('link')[0])
+  const navigation = await screen.findByRole('navigation', { name: 'Question navigation' }, { timeout: 5000 })
+  const editor = await screen.findByRole('textbox', { name: 'Your working' })
+  await waitFor(() => expect(editor.disabled).toBe(false))
+  fireEvent.change(editor, { target: { value: 'My work on the first matching question' } })
+  expect(navigation.textContent).toBe(`Question 1 of ${expected.length}`)
+  fireEvent.click(within(navigation).getByRole('button', { name: 'Next question' }))
+  expect(navigation.textContent).toBe(`Question 2 of ${expected.length}`)
+  expect(screen.getByRole('link', { name: '2.8 Proportion' }).getAttribute('href')).toBe('/topic/2/2.8?paper=non-calculator&status=new')
+})
+
 test('a drawing question keeps its blank pattern and written answer box', async () => {
   render(<MemoryRouter initialEntries={['/topic/2/practice?question=4024-w24-12-q9']}><Routes>
     <Route path="/topic/:topicNumber/practice" element={<QuestionPracticePage />} />

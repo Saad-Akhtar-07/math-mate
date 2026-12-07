@@ -71,6 +71,7 @@ test('Check my work submits once, shows marks by the working and feedback in the
   fireEvent.click(screen.getByRole('button', { name: 'Check my work' }))
 
   expect(await screen.findByText('1 of 2 marks')).toBeTruthy()
+  expect(screen.getByText('Partially correct')).toBeTruthy()
   expect(saveStudentResponse).toHaveBeenCalledWith('q1-a', 'x = 5', 0)
   expect(requestTutorReview).toHaveBeenCalledWith('q1-a', 1)
   expect(submitStudentResponse).not.toHaveBeenCalled()
@@ -266,6 +267,8 @@ test('quick requests send the matching intent and the help bar shows the level r
   const tutor = screen.getByRole('complementary', { name: 'Tutor' })
   expect(within(tutor).getByText('None yet')).toBeTruthy()
 
+  fireEvent.click(screen.getByRole('button', { name: 'Hints & tutor' }))
+  expect(sendTutorChatMessage).not.toHaveBeenCalled()
   fireEvent.click(within(tutor).getByRole('button', { name: 'Give me a hint' }))
   expect(await within(tutor).findByText('What undoes adding 2?')).toBeTruthy()
   expect(sendTutorChatMessage.mock.calls[0][3].intent).toBe('hint')

@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 // Subtopic question list with progress, every API call mocked.
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, configure, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { getQuestionBank } from '../api/content.js'
 import { clearProgressCache } from '../api/progressCache.js'
 import { getDashboardProgress } from '../api/submissions.js'
 import SubtopicPage from '../pages/SubtopicPage.jsx'
+
+configure({ asyncUtilTimeout: 5000 })
 
 vi.mock('../api/content.js', () => ({ getQuestionBank: vi.fn(), getQuestionPartSolution: vi.fn() }))
 vi.mock('../api/submissions.js', async (original) => ({
@@ -31,6 +33,7 @@ const review = (part, awarded) => ({ question_part_id: part, status: 'completed'
 
 function renderList(path = '/topic/2/2.5') {
   return render(<MemoryRouter initialEntries={[path]}><Routes>
+    <Route path="/topic/:topicNumber/questions" element={<SubtopicPage />} />
     <Route path="/topic/:topicNumber/:subtopicNumber" element={<SubtopicPage />} />
   </Routes></MemoryRouter>)
 }
@@ -86,10 +89,32 @@ test('difficulty filtering carries into the workspace so Next follows the same l
     .toBe('/topic/2/practice?subtopic=2.5&difficulty=medium&question=q-retry')
 })
 
+test('question bank combines search with source and subtopic, and changes topic scope', { timeout: 15000 }, async () => {
+  getQuestionBank.mockImplementation(async (number) => ({ questions: number === '2' ? questions : [] }))
+  renderList('/topic/2/questions')
+  const list = await screen.findByRole('region', { name: 'Questions' })
+  expect(within(list).getAllByRole('link')).toHaveLength(5)
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search questions' }), { target: { value: 'linear 2024' } })
+  fireEvent.change(screen.getByRole('combobox', { name: 'Source paper' }), { target: { value: '2024/May/June/22' } })
+  const link = within(list).getByRole('link', { name: /Simultaneous linear equations/ })
+  expect(within(list).getAllByRole('link')).toEqual([link])
+  const params = new URL(link.href).searchParams
+  expect(params.get('q')).toBe('linear 2024')
+  expect(params.get('source')).toBe('2024/May/June/22')
+  expect(params.get('from')).toBe('bank')
+  fireEvent.change(screen.getByRole('combobox', { name: 'Subtopic' }), { target: { value: '2.5' } })
+  expect(screen.getByRole('heading', { name: 'Equations' })).toBeTruthy()
+  expect(new URL(within(screen.getByRole('region', { name: 'Questions' })).getByRole('link').href).searchParams.get('subtopic')).toBe('2.5')
+  fireEvent.change(screen.getByRole('combobox', { name: 'Topic' }), { target: { value: '1' } })
+  expect(await screen.findByRole('heading', { name: 'Number question bank' })).toBeTruthy()
+  expect(screen.getByRole('combobox', { name: 'Source paper' }).value).toBe('all')
+})
+
 test('a new account sees questions with empty progress', async () => {
   getDashboardProgress.mockResolvedValue({ responses: [], assessments: [] })
   renderList()
   const list = await screen.findByRole('region', { name: 'Questions' })
+  expect(await within(list).findAllByText('Not started')).toHaveLength(4)
   expect(within(list).getAllByRole('link')).toHaveLength(4)
   expect(within(list).queryByText('2 of 2 marks')).toBeNull()
   expect(screen.getByText('4 questions')).toBeTruthy()

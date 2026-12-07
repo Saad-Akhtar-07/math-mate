@@ -1,6 +1,6 @@
 import { BookOpenCheck, CircleDashed } from 'lucide-react'
-import { Fragment, useEffect, useRef, useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import * as contentApi from '../api/content.js'
 import {
   getStudentResponses,
@@ -23,6 +23,8 @@ import WorkspaceHeader from '../components/workspace/WorkspaceHeader.jsx'
 import { syllabus } from '../data/syllabus.js'
 import { readDrafts, saveDraft, removeDraft } from '../data/localDrafts.js'
 import useSolutionUploads from '../hooks/useSolutionUploads.js'
+import { latestReviewsByPart, questionMarks, questionProgress, responsesByPart } from '../utils/progress.js'
+import { matchesQuestionFilters, paperLabel, questionListFilters, readQuestionFilters } from '../utils/questionFilters.js'
 import { firstOpenPart, groupParts, helpLevel, isFullMarks, latestReview, partStatus, wasAssisted } from '../utils/workspace.js'
 import NotFound from './NotFound.jsx'
 import './PracticeWorkspace.css'
@@ -78,6 +80,7 @@ function QuestionPlaceholder({ topic, loading, error, filtered, backTo }) {
 
 export default function QuestionPracticePage() {
   const { topicNumber } = useParams()
+  const { state: navigationState } = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
   const topic = syllabus.find((item) => item.number === topicNumber)
   const [questionBank, setQuestionBank] = useState(null)
@@ -91,18 +94,20 @@ export default function QuestionPracticePage() {
   const usesLocalDrafts = questions.some((item) => item.localDraftOnly)
   const aiEnabled = questions.some((item) => !item.localDraftOnly && item.capabilities?.aiTutor !== false)
   const subtopicFilter = searchParams.get('subtopic') || 'all'
-  const paperFilter = searchParams.get('paper') || 'all'
-  const difficultyFilter = searchParams.get('difficulty') || 'all'
-  const searchQuery = searchParams.get('q') || ''
-  const visibleQuestions = questions.filter((item) => {
-    if (subtopicFilter !== 'all' && !item.subtopicCodes?.includes(subtopicFilter)) return false
-    if (paperFilter === 'calculator' && !item.paper?.calculatorAllowed) return false
-    if (paperFilter === 'non-calculator' && item.paper?.calculatorAllowed) return false
-    if (difficultyFilter !== 'all' && item.difficulty?.label !== difficultyFilter) return false
-    if (searchQuery && !`${item.title} ${item.paper?.year || ''} ${item.paper?.component || ''} ${item.number}`.toLowerCase().includes(searchQuery.toLowerCase())) return false
-    return true
-  })
+  const filters = useMemo(() => readQuestionFilters(searchParams), [searchParams])
   const requestedQuestionId = searchParams.get('question')
+  const [filterProgress, setFilterProgress] = useState(null)
+  const [responseLoadError, setResponseLoadError] = useState('')
+  const selectionIds = useMemo(() => filters.status !== 'all' && Array.isArray(navigationState?.practiceQuestionIds)
+    ? new Set(navigationState.practiceQuestionIds) : null, [filters.status, navigationState])
+  const waitingForStatus = filters.status !== 'all' && !selectionIds && filterProgress?.bank !== questionBank && !responseLoadError
+  const visibleQuestions = useMemo(() => questions.filter((item) => {
+    if (waitingForStatus || !matchesQuestionFilters(item, filters, subtopicFilter)) return false
+    if (filters.status === 'all' || item.id === requestedQuestionId) return true
+    if (selectionIds) return selectionIds.has(item.id)
+    if (!filterProgress || filterProgress.bank !== questionBank) return Boolean(responseLoadError)
+    return questionProgress(item, filterProgress.responses, filterProgress.reviews).status === filters.status
+  }), [questions, waitingForStatus, filters, subtopicFilter, requestedQuestionId, selectionIds, filterProgress, questionBank, responseLoadError])
   const selectedIndex = Math.max(0, visibleQuestions.findIndex((item) => item.id === requestedQuestionId))
   const selectedQuestion = visibleQuestions[selectedIndex] || visibleQuestions[0] || null
   const emptyQuestion = createEmptyQuestion(topic || {})
@@ -111,7 +116,6 @@ export default function QuestionPracticePage() {
   const [attachments, setAttachments] = useState({})
   const [saveStates, setSaveStates] = useState({})
   const [saveMessages, setSaveMessages] = useState({})
-  const [responseLoadError, setResponseLoadError] = useState('')
   const [responsesReady, setResponsesReady] = useState(false)
   const [submittedParts, setSubmittedParts] = useState({})
   const [pageMutations, setPageMutations] = useState({})
@@ -285,6 +289,11 @@ export default function QuestionPracticePage() {
         setSubmittedParts(restoredSubmitted)
         setConflicts(restoredConflicts)
         setResponsesReady(true)
+        const statusResponses = responsesByPart(responses)
+        for (const [id, typed_work] of Object.entries(answersRef.current)) {
+          statusResponses.set(id, { ...statusResponses.get(id), typed_work })
+        }
+        setFilterProgress({ bank: questionBank, responses: statusResponses, reviews: latestReviewsByPart(restoredReviews) })
         // Recover older device-only drafts; existing server answers require an
         // explicit choice above when they differ from the local recovery copy.
         if (!usesLocalDrafts) {
@@ -404,7 +413,7 @@ export default function QuestionPracticePage() {
     const nextQuestion = visibleQuestions[nextIndex]
     const nextParams = new URLSearchParams(searchParams)
     nextParams.set('question', nextQuestion.id)
-    setSearchParams(nextParams)
+    setSearchParams(nextParams, { state: navigationState })
     setActivePartId('')
     setMobileView('question')
   }
@@ -751,17 +760,23 @@ export default function QuestionPracticePage() {
   }
 
   const subtopic = subtopicFilter !== 'all' ? topic.subtopics.find((item) => item.code === subtopicFilter) : null
-  // Back to the list the learner came from, with the same paper and difficulty filters.
-  const listFilters = new URLSearchParams([...searchParams].filter(([key, value]) => ['paper', 'difficulty'].includes(key) && value !== 'all')).toString()
-  const backTo = subtopic ? `/topic/${topic.number}/${subtopic.code}${listFilters ? `?${listFilters}` : ''}` : `/topic/${topic.number}`
-  const backLabel = subtopic ? `${subtopic.code} ${subtopic.title}` : topic.title
+  const listFilters = questionListFilters(searchParams)
+  const fromBank = searchParams.get('from') === 'bank'
+  const listPath = `/topic/${topic.number}${subtopic ? `/${subtopic.code}` : fromBank ? '/questions' : ''}`
+  const backTo = `${listPath}${(subtopic || fromBank) && listFilters.size ? `?${listFilters}` : ''}`
+  const backLabel = subtopic ? `${subtopic.code} ${subtopic.title}` : fromBank ? 'Question bank' : topic.title
   const availability = question.isPlaceholder ? 'empty' : usesLocalDrafts ? 'local' : aiEnabled ? 'ready' : 'off'
   const filtered = hasQuestions && !visibleQuestions.length
 
-  const toggleTutor = () => {
-    const next = !tutorOpen
+  const setTutorVisibility = (next) => {
     setTutorOpen(next)
     try { localStorage.setItem(TUTOR_OPEN_STORAGE_KEY, String(next)) } catch { /* The choice still applies on this page. */ }
+  }
+  const toggleTutor = () => setTutorVisibility(!tutorOpen)
+  const openPartTutor = (part) => {
+    setActivePartId(part.id)
+    setMobileView('tutor')
+    setTutorVisibility(true)
   }
 
   // check: Check my work submits and AI-marks; submit: save an attempt without AI; local: no server action.
@@ -822,6 +837,8 @@ export default function QuestionPracticePage() {
       onAnswerChange={(value) => changeAnswer(part.id, value)}
       onCheck={() => askTutor('check', part)}
       onSubmit={() => submitAnswer(part)}
+      onOpenTutor={availability === 'ready' ? () => openPartTutor(part) : undefined}
+      deviceOnly={Boolean(question.localDraftOnly)}
       onUpload={(files) => photoUploads.enqueue(part.id, files)}
       visualAnswer={visual}
       visualBlock={visualBlock}
@@ -867,13 +884,16 @@ export default function QuestionPracticePage() {
           </section>)}
 
           {visibleQuestions.length && (questionDetail?.id === selectedQuestion?.id || bundledQuestion) ? <article className="ws-paper" key={question.id}>
-            <div className="ws-meta">
-              {question.paper && <span className="ws-meta-chip">{question.paper.session} {question.paper.year} · Paper {question.paper.component} · Q{question.number}</span>}
-              {question.paper && <span className="ws-meta-chip">{question.paper.calculatorAllowed ? 'Calculator' : 'Non-calculator'}</span>}
-              {question.difficulty?.label && <span className="ws-meta-chip">{sentenceCase(question.difficulty.label)}</span>}
-              <span className="ws-meta-marks">{question.total_marks} {question.total_marks === 1 ? 'mark' : 'marks'}</span>
+            <div className="ws-paper-header" role="group" aria-label="Question details">
+              <p className="ws-paper-source">{question.paper ? `${paperLabel(question.paper, false)} · Question ${question.number}` : topic.title}</p>
+              <h1 className="ws-title">{question.title}</h1>
+              <div className="ws-meta">
+                {typeof question.paper?.calculatorAllowed === 'boolean' && <span className="ws-meta-chip">{question.paper.calculatorAllowed ? 'Calculator' : 'Non-calculator'}</span>}
+                {question.difficulty?.label && <span className="ws-meta-chip">{sentenceCase(question.difficulty.label)}</span>}
+                <span className="ws-meta-marks">{questionMarks(question)} {questionMarks(question) === 1 ? 'mark' : 'marks'} available</span>
+                {question.parts.length > 1 && <span className="ws-meta-chip">{question.parts.length} parts</span>}
+              </div>
             </div>
-            <h1 className="ws-title">{question.title}</h1>
             {question.prompt.length > 0 && <div className="question-stimulus">{question.prompt.map((block, index) => <QuestionBlock block={block} key={index} />)}</div>}
             <div className="ws-parts">
               {groupParts(question.parts).map((group) => group.parentLabel ? <div className="ws-part-group" key={group.key}>
@@ -884,7 +904,7 @@ export default function QuestionPracticePage() {
                 {group.items.map(renderPart)}
               </div> : <Fragment key={group.key}>{group.items.map(renderPart)}</Fragment>)}
             </div>
-          </article> : <QuestionPlaceholder topic={topic} loading={isLoading || detailLoading} error={loadError || detailError} filtered={filtered} backTo={backTo} />}
+          </article> : <QuestionPlaceholder topic={topic} loading={isLoading || detailLoading || (hasQuestions && waitingForStatus)} error={loadError || detailError} filtered={filtered} backTo={backTo} />}
         </div>
       </main>
       {tutorOpen && <TutorResizer />}

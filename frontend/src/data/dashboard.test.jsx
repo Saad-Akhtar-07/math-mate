@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Home, Practice, Progress and the navigation, with every API call mocked: no network and no AI requests.
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App from '../App.jsx'
@@ -8,6 +8,9 @@ import { getQuestionBank, getQuestionSummary } from '../api/content.js'
 import { clearProgressCache } from '../api/progressCache.js'
 import { getDashboardProgress, getOverview } from '../api/submissions.js'
 import { dayKey } from '../utils/streak.js'
+
+// Route changes wait for lazy imports as well as the mocked progress requests.
+configure({ asyncUtilTimeout: 5000 })
 
 vi.mock('../api/content.js', () => ({ getQuestionBank: vi.fn(), getQuestionSummary: vi.fn(), getQuestionPartSolution: vi.fn() }))
 vi.mock('../api/submissions.js', async (original) => ({
@@ -78,28 +81,32 @@ afterEach(() => { cleanup(); vi.restoreAllMocks() })
 test('a new signed-in student gets easy first questions', async () => {
   renderAt('/')
   expect(await screen.findByRole('heading', { level: 1, name: 'Welcome to Math Mate' })).toBeTruthy()
-  const start = screen.getByRole('region', { name: 'Good places to start' })
+  const start = screen.getByRole('region', { name: 'Your Next Steps' })
   expect(within(start).getAllByRole('link').map((link) => link.getAttribute('href')).filter((href) => href.includes('question='))).toEqual([
     '/topic/2/practice?subtopic=2.1&question=qa', '/topic/2/practice?subtopic=2.2&question=qf', '/topic/2/practice?subtopic=2.3&question=qd',
   ])
-  expect(screen.queryByRole('region', { name: /Writing an expression/ })).toBeNull()
-  const first = screen.getByRole('region', { name: 'Try your first question' })
+  const first = screen.getByRole('region', { name: 'Continue Learning' })
+  expect(within(first).getByRole('heading', { name: 'Try your first question' })).toBeTruthy()
   expect(within(first).getByRole('link', { name: 'Start practising' }).getAttribute('href')).toBe('/topic/2/practice?subtopic=2.1&question=qa')
   // Without the all-topics summary no streak is guessed, and the topics still open.
   expect(screen.queryByRole('link', { name: /streak/ })).toBeNull()
-  expect(within(screen.getByRole('region', { name: 'Your syllabus' })).getByRole('link', { name: /Algebra and graphs/ }).getAttribute('href')).toBe('/topic/2')
+  expect(within(screen.getByRole('region', { name: 'Topic mastery' })).getByRole('link', { name: /Algebra and graphs/ }).getAttribute('href')).toBe('/topic/2')
+  expect(screen.getByRole('progressbar', { name: 'Daily practice goal' }).value).toBe(0)
+  expect(within(screen.getByRole('region', { name: 'Learning stats' })).getByText('Check an answer to see your accuracy.')).toBeTruthy()
+  expect(within(screen.getByRole('region', { name: 'Recent learning activity' })).getByText(/Saved or checked work will appear/)).toBeTruthy()
   expect(getDashboardProgress).toHaveBeenCalled()
 })
 
 test('a returning student sees where to continue, suggestions with reasons and their week', async () => {
   returningStudent()
   renderAt('/')
-  const resume = await screen.findByRole('region', { name: 'Writing an expression' })
+  const resume = await screen.findByRole('region', { name: 'Continue Learning' })
+  expect(within(resume).getByRole('heading', { name: 'Writing an expression' })).toBeTruthy()
   expect(within(resume).getByText('(a) 2 of 2')).toBeTruthy()
   expect(within(resume).getByText('(b) Working saved, not checked yet')).toBeTruthy()
   expect(within(resume).getByRole('link', { name: 'Continue part (b)' }).getAttribute('href')).toBe('/topic/2/practice?subtopic=2.1&question=qa')
 
-  const suggested = screen.getByRole('region', { name: 'Suggested next' })
+  const suggested = screen.getByRole('region', { name: 'Your Next Steps' })
   const cards = within(suggested).getAllByRole('link').filter((link) => link.getAttribute('href').includes('question='))
   expect(cards.map((card) => card.getAttribute('href').split('question=')[1])).toEqual(['qc', 'qf', 'qe'])
   expect(cards[0].textContent).toContain('You scored 1 of 2 last time.')
@@ -110,13 +117,27 @@ test('a returning student sees where to continue, suggestions with reasons and t
   expect(within(side).getByText('Days practised')).toBeTruthy()
   // The number of answers checked needs the all-topics summary.
   expect(within(side).queryByText('Answers checked')).toBeNull()
+  expect(screen.getByRole('progressbar', { name: 'Daily practice goal' }).value).toBe(1)
+  const recent = screen.getByRole('region', { name: 'Recent learning activity' })
+  expect(within(recent).getByRole('link', { name: /Writing an expression.*Working saved/ }).getAttribute('href')).toBe('/topic/2/practice?subtopic=2.1&question=qa')
+})
+
+test('home keeps practice available and labels unknown progress when both summaries fail', async () => {
+  getDashboardProgress.mockRejectedValue(new Error('Progress unavailable'))
+  renderAt('/')
+  const next = await screen.findByRole('region', { name: 'Your Next Steps' })
+  expect(within(next).getByRole('link', { name: 'Browse all questions' }).getAttribute('href')).toBe('/topic/2')
+  expect(screen.queryByRole('progressbar', { name: 'Daily practice goal' })).toBeNull()
+  expect(screen.getByText('Today’s progress is unavailable.')).toBeTruthy()
+  expect(screen.getByText('Learning stats are unavailable right now.')).toBeTruthy()
+  expect(screen.getByText('Recent activity is unavailable right now.')).toBeTruthy()
 })
 
 test('with the all-topics summary, home opens the latest topic and shows the streak, a mistake and the syllabus', async () => {
   withOverview()
   returningStudent()
   renderAt('/')
-  await screen.findByRole('region', { name: 'Writing an expression' })
+  await screen.findByRole('region', { name: 'Continue Learning' })
   expect(getQuestionBank).toHaveBeenCalledWith('2')
   expect(getQuestionBank).not.toHaveBeenCalledWith('1')
   expect(screen.getByRole('link', { name: '2-day streak. Done for today.' }).getAttribute('href')).toBe('/progress')
@@ -128,7 +149,10 @@ test('with the all-topics summary, home opens the latest topic and shows the str
   expect(mistake.textContent).toContain('Seen 4 times in your checked answers · 2.5 Equations')
   expect(within(mistake).getByRole('link', { name: 'Practise this' }).getAttribute('href')).toBe('/topic/2/2.5')
 
-  const syllabusMap = screen.getByRole('region', { name: 'Your syllabus' })
+  const stats = within(side).getByRole('region', { name: 'Learning stats' })
+  expect(within(stats).getByText('Questions attempted').nextSibling.textContent).toBe('5')
+  expect(within(stats).getByText('Accuracy').nextSibling.textContent).toBe('60%')
+  const syllabusMap = screen.getByRole('region', { name: 'Topic mastery' })
   const algebra = within(syllabusMap).getByRole('link', { name: /Algebra and graphs/ })
   expect(algebra.textContent).toContain('Current')
   expect(algebra.textContent).toContain('4 of 6 tried')
@@ -138,18 +162,19 @@ test('with the all-topics summary, home opens the latest topic and shows the str
   expect(syllabusMap.querySelectorAll('.hm-tile[aria-disabled="true"]')).toHaveLength(7)
 })
 
-test('the navigation marks the current section and is hidden in the workspace', async () => {
+test('the navigation marks the current section and is hidden in the workspace', { timeout: 15000 }, async () => {
   renderAt('/topic/2')
   const nav = await screen.findByRole('navigation', { name: 'Main' })
   expect(within(nav).getByRole('link', { name: 'Practice' }).getAttribute('aria-current')).toBe('page')
-  expect(within(nav).getByRole('link', { name: 'Home' }).getAttribute('aria-current')).toBeNull()
+  expect(within(nav).getByRole('link', { name: 'Dashboard' }).getAttribute('aria-current')).toBeNull()
+  expect(within(nav).getByRole('link', { name: 'Learn' }).getAttribute('aria-current')).toBeNull()
   cleanup()
   renderAt('/progress')
-  expect(within(await screen.findByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Progress' }).getAttribute('aria-current')).toBe('page')
+  expect(within(await screen.findByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'My Progress' }).getAttribute('aria-current')).toBe('page')
   cleanup()
   renderAt('/topic/2/practice?question=qa')
   // The workspace is a large lazy-loaded page; give its first load room on a busy machine.
-  await screen.findByRole('navigation', { name: 'Question navigation' }, { timeout: 5000 })
+  await screen.findByRole('navigation', { name: 'Question navigation' }, { timeout: 10000 })
   expect(screen.queryByRole('navigation', { name: 'Main' })).toBeNull()
 })
 
@@ -181,6 +206,11 @@ test('progress shows totals, weakest subtopics first and help-free full marks', 
   const tiles = await screen.findAllByRole('region', { name: /Questions tried|Average score|Full marks without help/ })
   // Help-free marks wait for the tutor history rather than guessing.
   await waitFor(() => expect(tiles.map((tile) => tile.querySelector('.pg-number').textContent)).toEqual(['4 of 6', '63%', '1']))
+  const trend = screen.getByRole('region', { name: 'Accuracy over time' })
+  expect(within(trend).getAllByRole('meter').some((meter) => meter.getAttribute('aria-valuetext').includes('marks'))).toBe(true)
+  expect(screen.getByRole('region', { name: 'Questions completed' }).textContent).toContain('Independently1With tutor help0')
+  const revision = screen.getByRole('region', { name: 'Recommended revision' })
+  expect(within(revision).getByRole('link', { name: 'Practise this focus area' }).getAttribute('href')).toBe('/topic/2/2.2')
   const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1)
   expect(rows.map((row) => row.cells[0].textContent)).toEqual(['2.2Algebraic manipulationFocus area', '2.1Introduction to algebra', '2.3Algebraic fractions'])
   // Without skill estimates from the learner model, the focus falls back to marks.
@@ -208,7 +238,7 @@ test('trusted skill estimates choose the focus area, the suggestion and the skil
   })
 
   renderAt('/')
-  const suggested = await screen.findByRole('region', { name: 'Suggested next' })
+  const suggested = await screen.findByRole('region', { name: 'Your Next Steps' })
   const cards = within(suggested).getAllByRole('link').filter((link) => link.getAttribute('href').includes('question='))
   // The retry stays first; the untrusted 2.2 estimate is ignored; the weak 2.3 skill picks a new question.
   expect(cards.map((card) => card.getAttribute('href').split('question=')[1]).slice(0, 2)).toEqual(['qc', 'qg'])
@@ -222,7 +252,7 @@ test('trusted skill estimates choose the focus area, the suggestion and the skil
     '2.2Algebraic manipulation', '2.1Introduction to algebra',
     '2.3Algebraic fractionsFocus areaWeakest skill: Manipulate algebraic fractions, including adding, subtracting, multiplying and…'])
   expect(rows.map((row) => row.cells[3].textContent)).toEqual(['Too early to tell1 skill in Algebraic manipulation',
-    'Strong, estimated 82%1 skill in Introduction to algebra', 'Needs work, estimated 31%1 skill in Algebraic fractions'])
+    'Strong1 skill in Introduction to algebra', 'Needs work1 skill in Algebraic fractions'])
   // Each subtopic opens to show the skills behind its level.
   const toggle = within(table).getByRole('button', { name: '1 skill in Algebraic fractions' })
   expect(toggle.getAttribute('aria-expanded')).toBe('false')
@@ -246,6 +276,9 @@ test('progress invites a new student to start', async () => {
   expect(await screen.findByRole('heading', { name: 'Your progress will appear here' })).toBeTruthy()
   expect(screen.getByRole('link', { name: 'Start practising' }).getAttribute('href')).toBe('/topic/2')
   expect(getDashboardProgress).toHaveBeenCalled()
+  expect(within(screen.getByRole('region', { name: 'Accuracy over time' })).queryByRole('meter')).toBeNull()
+  expect(screen.getByText('Checked attempts will appear here.')).toBeTruthy()
+  expect(screen.getByText('All-topic totals and weekly activity are unavailable right now.')).toBeTruthy()
 })
 
 test('progress reports when its compact projection is unavailable', async () => {
@@ -270,16 +303,24 @@ test('progress shows the streak, all-topics totals and mistakes, and switches to
   expect(within(streak).getByRole('img', { name: 'Practised on 2 days in the last 4 weeks' })).toBeTruthy()
   const overall = screen.getByRole('region', { name: 'All topics' })
   expect([...overall.querySelectorAll('dt')].map((term) => `${term.textContent}: ${term.nextSibling.textContent}`))
-    .toEqual(['Questions tried: 5 of 9', 'Average score: 60%', 'Full marks without help: 1'])
+    .toEqual(['Questions tried: 5 of 9', 'Average score: 60%', 'Marks earned: 6 of 10', 'Full marks without help: 1'])
+  const performance = screen.getByRole('region', { name: 'Topic performance' })
+  expect(within(performance).getByRole('link', { name: /Algebra and graphs/ }).textContent).toContain('Developing')
   const mistakes = screen.getByRole('region', { name: 'Mistakes to watch' })
   expect(within(mistakes).getByRole('link', { name: 'Practise 2.5 Equations' }).getAttribute('href')).toBe('/topic/2/2.5')
   expect(mistakes.textContent).toContain('1 mistake put right so far')
   expect((await screen.findByRole('region', { name: 'Questions tried' })).querySelector('.pg-number').textContent).toBe('4 of 6')
 
   // The summary and the tabs stay on screen while the next topic loads.
+  let finishCatalogue
+  getQuestionBank.mockImplementationOnce(() => new Promise((resolve) => { finishCatalogue = resolve }))
   fireEvent.click(within(tabs).getByRole('link', { name: '1 Number' }))
   expect(within(tabs).getByRole('link', { name: '1 Number' }).getAttribute('aria-current')).toBe('true')
   expect(screen.getByRole('region', { name: 'All topics' })).toBeTruthy()
+  expect(screen.getByRole('status', { name: 'Loading your progress' })).toBeTruthy()
+  expect(screen.queryByRole('region', { name: 'Accuracy over time' })).toBeNull()
+  await waitFor(() => expect(finishCatalogue).toBeTypeOf('function'))
+  finishCatalogue({ questions })
   await waitFor(() => expect(getDashboardProgress).toHaveBeenCalledWith('1'))
 })
 

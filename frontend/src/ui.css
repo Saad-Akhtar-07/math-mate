@@ -1,14 +1,26 @@
 /*
- * Shared loading and motion pieces, used by every screen so waiting looks the same everywhere.
+ * Shared controls, loading and motion styles.
  * Colours come from theme.css. All movement stops when the device asks for reduced motion.
  */
+
+/* Plain text fields and selects. Composite editors own their outer border. */
+:where(.ui-input, .auth-field input, .sl-selects select) {
+  border: var(--border-width) solid var(--line-strong);
+  border-radius: var(--radius-control);
+  color: var(--ink);
+  background: var(--surface);
+  transition: border-color var(--motion-fast), background-color var(--motion-fast);
+}
+
+:where(.ui-input, .auth-field input, .sl-selects select):hover { border-color: var(--ink-3); }
+:where(.ui-input, .auth-field input, .sl-selects select):focus { border-color: var(--brand); }
 
 /* Skeleton: a placeholder with the shape of the content it stands for. */
 .sk { display: block; border-radius: 8px; background: linear-gradient(90deg, var(--surface-2) 25%, var(--surface-3) 37%, var(--surface-2) 63%); background-size: 400% 100%; animation: sk-shimmer 1.5s ease infinite; }
 .sk.is-line { height: 14px; }
 .sk.is-title { height: 26px; border-radius: 9px; }
 .sk.is-pill { border-radius: var(--radius-pill); }
-.sk.is-card { border-radius: var(--radius-xl); }
+.sk.is-card { border-radius: var(--radius-card); }
 .sk.is-circle { border-radius: 50%; }
 @keyframes sk-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
 

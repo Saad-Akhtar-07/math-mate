@@ -19,7 +19,7 @@ export function responsesByPart(responses = []) {
   return new Map(responses.map((response) => [response.question_part_id, response]))
 }
 
-const isMarked = (review) => review?.status === 'completed' && review.outcome === 'marked'
+export const isMarked = (review) => review?.status === 'completed' && review.outcome === 'marked'
 
 function hasWork(response, review) {
   return Boolean(review || response?.submitted || response?.has_work || response?.typed_work?.trim() || response?.attachments?.length)
@@ -83,6 +83,8 @@ export function summariseProgress(questions, responses, reviews) {
     counts,
     tried: questions.length - counts.new,
     checked,
+    awarded,
+    maximum,
     average: maximum > 0 ? Math.round((100 * awarded) / maximum) : null,
   }
 }
@@ -111,7 +113,7 @@ export function marksBreakdown(questions, reviews) {
     for (const part of question.parts) {
       const review = reviews.get(part.id)
       if (!isMarked(review)) continue
-      add(review.independent === false ? 'helped' : 'own', review)
+      add(review.independent === true ? 'own' : review.independent === false ? 'helped' : null, review)
       add(question.difficulty?.label, review)
       add(calculator === true ? 'calculator' : calculator === false ? 'plain' : null, review)
     }

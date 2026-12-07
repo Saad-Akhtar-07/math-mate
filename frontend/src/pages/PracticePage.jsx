@@ -1,11 +1,11 @@
-import { ArrowRight, ChevronRight } from 'lucide-react'
+import { ArrowRight, ChevronRight, Search } from 'lucide-react'
 import { useEffect } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import TopicTabs from '../components/TopicTabs.jsx'
 import { syllabus } from '../data/syllabus.js'
 import useLearnerProgress from '../hooks/useLearnerProgress.js'
 import { useAvailableTopics, useTopicQuestions } from '../hooks/useQuestionContent.js'
-import { workspacePath } from '../utils/paths.js'
+import { learnPath, workspacePath } from '../utils/paths.js'
 import { focusArea, subtopicStats, suggestQuestions, summariseProgress } from '../utils/progress.js'
 import NotFound from './NotFound.jsx'
 import './Dashboard.css'
@@ -39,10 +39,14 @@ export default function PracticePage() {
         <div className="db-head-text">
           <h1>Practice</h1>
           <p>Real Cambridge 4024 past-paper questions, sorted by syllabus subtopic.</p>
+          <Link className="db-link" to={learnPath(topic.number)}>Learn {topic.title}<ArrowRight size={16} aria-hidden="true" /></Link>
         </div>
-        {suggestion && <Link className="db-button" to={workspacePath(topic.number, suggestion.question, suggestion.subtopic?.code)}>
-          Start a suggested question<ArrowRight size={18} aria-hidden="true" />
-        </Link>}
+        <div className="pr-head-actions">
+          <Link className="db-button" to={`/topic/${topic.number}/questions`}><Search size={17} aria-hidden="true" />Browse question bank</Link>
+          {suggestion && <Link className="db-button is-quiet" to={workspacePath(topic.number, suggestion.question, suggestion.subtopic?.code)}>
+            Start a suggested question<ArrowRight size={18} aria-hidden="true" />
+          </Link>}
+        </div>
       </div>
 
       <div className="pr-topics-wrap">

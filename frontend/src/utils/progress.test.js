@@ -55,6 +55,8 @@ test('summary counts statuses and averages checked parts only', () => {
   assert.equal(summary.checked, 3)
   assert.equal(summary.tried, 2)
   assert.equal(summary.average, 50)
+  assert.equal(summary.awarded, 3)
+  assert.equal(summary.maximum, 6)
   assert.equal(summariseProgress([fresh], responsesByPart([]), latestReviewsByPart([])).average, null)
 })
 
@@ -163,7 +165,7 @@ test('marks are broken down by help, difficulty and paper type', () => {
     { id: 'm2', subtopicCodes: ['2.1'], difficulty: { label: 'hard' }, ...paper(true), parts: [{ id: 'm2-a', marks: 2 }] },
     { id: 'm3', subtopicCodes: ['2.1'], parts: [{ id: 'm3-a', marks: 2 }] },
   ]
-  const reviews = latestReviewsByPart([review('m1-a', 2), review('m1-b', 1, { independent: false }), review('m2-a', 0),
+  const reviews = latestReviewsByPart([review('m1-a', 2, { independent: true }), review('m1-b', 1, { independent: false }), review('m2-a', 0, { independent: true }),
     review('m3-a', 2, { status: 'failed' })])
   const [help, difficulty, byPaper] = marksBreakdown(set, reviews)
   assert.deepEqual(help.rows, [{ key: 'own', label: 'On your own', checked: 2, average: 50 }, { key: 'helped', label: 'With help', checked: 1, average: 50 }])
@@ -171,5 +173,6 @@ test('marks are broken down by help, difficulty and paper type', () => {
   assert.deepEqual(difficulty.rows.map((row) => [row.key, row.checked, row.average]), [['easy', 2, 75], ['hard', 1, 0]])
   assert.deepEqual(byPaper.rows.map((row) => [row.label, row.average]), [['No calculator', 75], ['Calculator', 0]])
   assert.deepEqual(marksBreakdown(set, new Map()), [])
+  assert.deepEqual(marksBreakdown(set, latestReviewsByPart([review('m1-a', 2)])).map((group) => group.key), ['difficulty', 'paper'])
 })
 

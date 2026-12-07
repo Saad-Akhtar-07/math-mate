@@ -6,6 +6,7 @@ import { useAvailableTopics } from './hooks/useQuestionContent.js'
 import { AuthCallbackPage, ForgotPasswordPage, ResetPasswordPage, SignInPage, SignUpPage } from './pages/auth/AuthPages.jsx'
 
 const HomePage = lazy(() => import('./pages/HomePage.jsx'))
+const LearnPage = lazy(() => import('./pages/LearnPage.jsx'))
 const PracticePage = lazy(() => import('./pages/PracticePage.jsx'))
 const ProgressPage = lazy(() => import('./pages/ProgressPage.jsx'))
 const SubtopicPage = lazy(() => import('./pages/SubtopicPage.jsx'))
@@ -40,9 +41,11 @@ function AuthenticatedApp() {
       <Suspense fallback={<RouteLoadingState />}>
         <Routes>
           <Route path="/" element={<HomePage />} />
+          <Route path="/learn/:topicNumber?/:subtopicCode?" element={<LearnPage />} />
           <Route path="/practice" element={<PracticeRedirect />} />
           <Route path="/progress" element={<ProgressPage />} />
           <Route path="/topic/:topicNumber" element={<PracticePage />} />
+          <Route path="/topic/:topicNumber/questions" element={<SubtopicPage />} />
           <Route path="/topic/:topicNumber/practice" element={<QuestionPracticePage />} />
           <Route path="/topic/:topicNumber/:subtopicNumber" element={<SubtopicPage />} />
           <Route path="*" element={<NotFound />} />

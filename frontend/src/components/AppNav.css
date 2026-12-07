@@ -1,24 +1,43 @@
-/*
- * Navigation. Wide screens: a sidebar. 721px to 1099px: a narrow rail of icons with labels.
- * 720px and below: a slim top bar, with the three destinations as tabs along the bottom.
- */
-.nv { position: fixed; z-index: 30; top: 0; bottom: 0; left: 0; width: var(--nav-width); padding: 22px 14px 16px; display: flex; flex-direction: column; gap: 30px; background: var(--surface); border-right: 1px solid var(--line); }
-.app-shell { --nav-width: 248px; }
-.app-shell.has-nav { padding-left: var(--nav-width); }
+/* The workspace owns its own viewport. The shared shell applies to student pages. */
+body:has(.app-shell.has-nav) { min-width: 0; }
+.app-shell.has-nav {
+  --nav-width: 256px;
+  --page-max-width: 1200px;
+  --page-gutter: var(--space-4);
+  min-height: 100dvh;
+  padding-left: var(--nav-width);
+  background: var(--bg);
+}
 
-.nv-brand { padding: 0 8px; display: flex; align-items: center; gap: 10px; color: var(--ink); }
-.nv-mark { width: 36px; height: 36px; flex: none; border-radius: 11px; display: grid; place-items: center; background: var(--brand); color: var(--on-brand); font-family: var(--font-display); font-size: 17px; font-weight: 700; }
+.nv {
+  position: fixed;
+  z-index: 30;
+  inset: 0 auto 0 0;
+  width: var(--nav-width);
+  padding: var(--space-3) var(--space-2) var(--space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  background: var(--surface);
+  border-right: var(--border-width) solid var(--line);
+}
+.nv-brand { padding: 0 var(--space-1); display: flex; align-items: center; gap: var(--space-1); color: var(--ink); }
+.nv-mark { width: 40px; height: 40px; flex: none; border-radius: var(--radius-control); display: grid; place-items: center; background: var(--brand); color: var(--on-brand); font-family: var(--font-display); font-size: 18px; font-weight: 700; }
+.nv-brand-copy { display: grid; line-height: 1.2; }
 .nv-name { font-family: var(--font-display); font-size: 20px; font-weight: 700; letter-spacing: -.015em; white-space: nowrap; }
-
-.nv-links { display: flex; flex-direction: column; gap: 4px; }
-.nv-link { position: relative; min-height: 46px; padding: 0 12px; border-radius: var(--radius-md); display: flex; align-items: center; gap: 12px; color: var(--ink-2); font-size: 15px; font-weight: 700; transition: background-color 140ms, color 140ms; }
+.nv-course { margin-top: var(--space-half); color: var(--ink-3); font-size: var(--type-caption); }
+.nv-sidebar { min-height: 0; overflow-y: auto; scrollbar-width: thin; padding: var(--space-half); margin-inline: calc(-1 * var(--space-half)); }
+.nv-links { display: grid; gap: var(--space-2); }
+.nv-group-title { margin: 0 0 var(--space-half); padding-inline: var(--space-2); font-size: var(--type-caption); font-weight: var(--weight-strong); color: var(--ink-3); }
+.nv-group ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.nv-link { position: relative; min-height: 44px; padding: var(--space-half) var(--space-1) var(--space-half) var(--space-2); border-radius: var(--radius-control); display: flex; align-items: center; gap: var(--space-1); color: var(--ink-2); font-size: var(--type-small); font-weight: var(--weight-strong); transition: background-color var(--motion-fast), color var(--motion-fast); }
 .nv-link svg { flex: none; }
-.nv-link:hover { background: var(--surface-2); color: var(--ink); }
-.nv-link.is-active { background: var(--brand-soft); color: var(--brand-on-soft); }
-/* A marker on the sidebar's edge, so the current place reads without relying on colour alone. */
-.nv-link.is-active::before { content: ""; position: absolute; left: -14px; top: 9px; bottom: 9px; width: 4px; border-radius: 0 4px 4px 0; background: var(--brand); }
-
-.nv-foot { margin-top: auto; display: flex; flex-direction: column; gap: 10px; }
+.nv-link[href]:hover { background: var(--surface-2); color: var(--ink); }
+.nv-link.is-active { background: var(--lavender); color: var(--on-lavender); }
+.nv-link.is-active::before { content: ""; position: absolute; inset: 10px auto 10px 0; width: 4px; border-radius: var(--radius-pill); background: var(--brand); }
+.nv-link.is-planned { color: var(--ink-3); font-weight: 500; }
+.nv-planned-label { margin-left: auto; font-size: .6875rem; white-space: nowrap; }
+.nv-foot { margin-top: auto; display: flex; flex-direction: column; gap: var(--space-1); }
 
 .nv-streak { min-height: 62px; padding: 10px 12px; border-radius: var(--radius-lg); display: flex; align-items: center; gap: 12px; background: var(--surface-2); color: var(--ink); transition: background-color 140ms; }
 .nv-streak:hover { background: var(--surface-3); }
@@ -47,39 +66,67 @@
 .nv-menu button svg { color: var(--ink-2); }
 .nv-menu button:hover, .nv-menu button:focus-visible { background: var(--surface-2); }
 
-/* Rail */
+
+.nv-account-copy { min-width: 0; flex: 1; display: grid; line-height: 1.2; }
+.nv-account-copy strong { font-size: var(--type-small); }
+.nv-menu-who { display: flex; align-items: center; gap: var(--space-1); }
+.nv-menu-who svg { flex: none; }
+.nv-icon-button { width: 44px; height: 44px; flex: none; border: 0; border-radius: var(--radius-control); display: grid; place-items: center; background: transparent; color: var(--ink); cursor: pointer; }
+.nv-icon-button:hover { background: var(--surface-2); }
+.nv-drawer-trigger { display: none; }
+.nv-drawer {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: min(320px, calc(100vw - 40px));
+  max-width: none;
+  height: 100%;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-pop);
+  overscroll-behavior: contain;
+}
+.nv-drawer::backdrop { background: rgb(15 16 30 / .55); }
+html:has(.nv-drawer[open]) { overflow: hidden; }
+.nv-drawer-body { min-height: 100%; padding: var(--space-2) var(--space-2) max(var(--space-2), env(safe-area-inset-bottom)); }
+.nv-drawer-head { display: flex; align-items: center; justify-content: space-between; padding-left: var(--space-1); margin-bottom: var(--space-2); }
+
 @media (max-width: 1099px) {
-  .app-shell { --nav-width: 84px; }
-  .nv { padding: 18px 10px 14px; gap: 22px; }
-  .nv-brand { padding: 0; justify-content: center; }
-  .nv-name, .nv-wide { display: none; }
-  .nv-link { min-height: 62px; padding: 8px 2px; flex-direction: column; justify-content: center; gap: 4px; font-size: 12px; }
-  .nv-link.is-active::before { left: -10px; top: 14px; bottom: 14px; }
-  .nv-streak { min-height: 0; padding: 10px 4px; flex-direction: column; gap: 4px; text-align: center; }
-  .nv-streak-text strong { font-size: 16px; }
-  .nv-account-button { min-height: 0; padding: 6px; border-color: transparent; justify-content: center; background: transparent; }
-  .nv-menu { width: 248px; }
+  .app-shell.has-nav { padding-left: 0; }
+  .nv {
+    position: sticky;
+    top: 0;
+    width: auto;
+    min-height: 64px;
+    padding: var(--space-1) var(--page-gutter);
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-1);
+    border-right: 0;
+    border-bottom: var(--border-width) solid var(--line);
+  }
+  .nv-sidebar, .nv-wide { display: none; }
+  .nv-drawer-trigger { display: grid; }
+  .nv-brand { padding: 0; }
+  .nv-foot { margin: 0 0 0 auto; flex-direction: row; align-items: center; }
+  .nv-streak { min-height: 40px; padding: 3px 10px 3px 3px; border-radius: var(--radius-pill); gap: var(--space-half); }
+  .nv-streak-icon { width: 32px; height: 32px; }
+  .nv-streak-icon svg { width: 18px; height: 18px; }
+  .nv-account-button { width: 44px; min-height: 44px; padding: 0; justify-content: center; border: 0; }
+  .nv-menu { inset: calc(100% + var(--space-1)) 0 auto auto; }
 }
 
-/* Phone: top bar and bottom tabs */
 @media (max-width: 720px) {
-  .app-shell { --nav-width: 0px; }
-  .app-shell.has-nav { padding-left: 0; padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
-  .nv { position: sticky; bottom: auto; width: auto; min-height: 56px; padding: 6px 12px 6px 16px; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; border-right: 0; border-bottom: 1px solid var(--line); }
-  .nv-brand { justify-content: flex-start; }
-  .nv-mark { width: 34px; height: 34px; font-size: 16px; }
-  .nv-name { display: inline; font-size: 18px; }
-  .nv-links { position: fixed; z-index: 40; left: 0; right: 0; bottom: 0; padding: 6px 8px calc(10px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; background: var(--surface); border-top: 1px solid var(--line); }
-  .nv-link { min-height: 52px; padding: 0; border-radius: 0; gap: 3px; background: transparent; }
-  .nv-link svg { width: 56px; height: 30px; padding: 5px 0; border-radius: var(--radius-pill); transition: background-color 140ms; }
-  .nv-link:hover { background: transparent; }
-  .nv-link.is-active { background: transparent; color: var(--brand); }
-  .nv-link.is-active::before { display: none; }
-  .nv-link.is-active svg { background: var(--brand-soft); color: var(--brand-on-soft); }
-  .nv-foot { margin: 0; flex-direction: row; align-items: center; gap: 6px; }
-  .nv-streak { min-height: 40px; padding: 3px 12px 3px 3px; border-radius: var(--radius-pill); flex-direction: row; gap: 6px; }
-  .nv-streak-icon { width: 34px; height: 34px; }
-  .nv-streak-icon svg { width: 18px; height: 18px; }
-  .nv-account-button { width: 44px; height: 44px; padding: 0; }
-  .nv-menu { left: auto; right: 0; bottom: auto; top: calc(100% + 8px); }
+  .app-shell.has-nav { --page-gutter: var(--space-2); }
+  .nv { padding-inline: var(--space-1); }
+  .nv-course { display: none; }
+  .nv-mark { width: 32px; height: 32px; }
+  .nv-name { font-size: 18px; }
+  .nv-brand, .nv-brand-copy { min-width: 0; }
+  .nv-brand .nv-name { overflow: hidden; text-overflow: ellipsis; }
+  .nv-foot { flex: none; }
 }
