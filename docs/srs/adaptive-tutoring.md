@@ -103,6 +103,7 @@ These are pooled across all outcomes and not fitted to data.
 | TP-13 | Marker feedback and the "how it was marked" review shown to the student shall not reveal the final answer unless the student wrote it. They shall show mark codes, never mark-scheme text. A mistake's description is withheld, because the tutor gives that help stepwise. | Built |
 | TP-14 | Every turn shall store the Listener's output, all the Decider's inputs, the move, the help amount, the reason, and the policy and prompt versions. Prompt versions are content hashes. | Built |
 | TP-15 | Reliability: each message has a client id, so a repeat returns the saved reply. Only one reply can be in progress per session. A reply stuck for 2 minutes is marked interrupted. A failed turn may be retried once. A streamed reply is saved even if the browser disconnects. | Built |
+| TP-16 | The Answer guard shall recognise the answer by text and by form. Form means the same number in another notation (decimal, fraction, mixed number, standard form) or the same expression with its terms or factors in another order, compared with SymPy by a bounded parser with simplification switched off. Equal value alone shall not count as the answer, and arithmetic shall not be evaluated. The form check shall be off for an answer whose form is printed in the question or already written by the student. Maths that cannot be parsed shall be checked by text only. | Built |
 
 The research reason for each rule (contingent tutoring, help abuse, affect research, expertise reversal) is in `docs/tutoring-policy-plan.md`, section 3.
 
@@ -189,7 +190,7 @@ The research reason for each rule (contingent tutoring, help abuse, affect resea
 | Requirements | Code | Tests | Other docs |
 |---|---|---|---|
 | LM-1–LM-16 | `backend/app/tutoring/bkt.py`, `learner_model.py`, `backend/app/services/learning.py`, `assessments.py` | `test_bkt.py`, `test_learner_model.py`, `test_tutoring_db.py`, `test_dashboard_skills.py` | `docs/bkt-model.md`, `docs/schema.md` |
-| TP-1–TP-15 | `backend/app/tutoring/policy.py`, `observer.py`, `composer.py`, `leak_guard.py`, `backend/app/services/tutoring.py`, prompts in `backend/app/ai/prompts/` | `test_policy.py`, `test_composer.py`, `test_leak_guard.py`, `test_tutoring_turn.py`, `test_tutoring_db.py` | `docs/tutoring-policy-plan.md` §1–3 |
+| TP-1–TP-16 | `backend/app/tutoring/policy.py`, `observer.py`, `composer.py`, `leak_guard.py`, `equivalence.py`, `backend/app/services/tutoring.py`, prompts in `backend/app/ai/prompts/` | `test_policy.py`, `test_composer.py`, `test_leak_guard.py`, `test_tutoring_turn.py`, `test_tutoring_db.py` | `docs/tutoring-policy-plan.md` §1–3 |
 | BD-1–BD-12 | `backend/app/tutoring/bandit.py`, `policy.py` (`approaches`, `bandit_options`), `backend/app/services/tutoring.py`, `assessments.py`, `backend/app/core/config.py`, migration `20261206000000_tutor_bandit_decisions.sql` | `test_bandit.py`, `test_tutoring_turn.py`, `test_tutoring_db.py`, `test_composer.py` | `docs/tutoring-policy-plan.md` §4, `docs/schema.md` |
 | BD-13–BD-17 | not built | — | `docs/tutoring-policy-plan.md` §5–8 |
 | NF-1–NF-7 | `backend/app/ai/gateway.py`, `pricing.py`, migration `20261021000000_llm_call_reservation.sql`, `backend/tests/conftest.py` | `test_ai_gateway.py`, `test_task_queue.py` | `AGENTS.md`, `docs/schema.md` |
