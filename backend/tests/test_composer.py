@@ -50,6 +50,15 @@ def test_moving_on_acknowledges_the_fix_only_then(context):
     assert composer.NEXT_MISTAKE_NOTE not in messages(context, 'ask_question', 1)[1]['content']
 
 
+@pytest.mark.parametrize(('move', 'level'), [('ask_question', 1), ('formula_reminder', 2), ('explain_concept', 3)])
+def test_a_question_is_answered_within_the_help_its_level_allows(context, move, level):
+    asked = Decision(move, level, 'student_question')
+    content = composer.build_messages(context, asked, MISTAKE, '', '', [], 'what does subtract mean?')[1]['content']
+    assert composer.QUESTION_NOTE in content
+    assert 'marking_points' not in content    # the level, not the question, decides what the model may see
+    assert composer.QUESTION_NOTE not in messages(context, move, level)[1]['content']
+
+
 def test_text_is_released_by_sentence_and_stopped_before_a_leak():
     tokens = ('p=62', '62')
     assert list(composer.safe_release(['Look at ', 'line 2. Then ', 'try again'], tokens, True)) == ['Look at line 2.', ' Then try again']

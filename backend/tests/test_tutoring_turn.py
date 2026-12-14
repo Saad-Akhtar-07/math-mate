@@ -133,9 +133,9 @@ def test_the_saved_bandit_values():
 
 
 def test_the_switch_and_test_traffic(monkeypatch):
-    assert tutoring.policy_version() == policy.POLICY_VERSION == 'policy-v4'
+    assert tutoring.policy_version() == policy.POLICY_VERSION == 'policy-v6'
     monkeypatch.setenv('MATH_MATE_BANDIT', 'on')
-    assert tutoring.policy_version() == bandit.POLICY_VERSION == 'policy-v5-bandit'
+    assert tutoring.policy_version() == bandit.POLICY_VERSION == 'policy-v6-bandit'
     assert tutoring.data_source('any-user') == 'test'          # the fake AI is never real data
     monkeypatch.setenv('MATH_MATE_AI_PROVIDER', 'deepseek')
     monkeypatch.setenv('MATH_MATE_BANDIT_TEST_USERS', 'AAAA-1, bbbb-2')
