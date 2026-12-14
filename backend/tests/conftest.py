@@ -46,7 +46,7 @@ def no_paid_ai(request, monkeypatch):
         return
     monkeypatch.setenv('MATH_MATE_AI_PROVIDER', 'fake')
     monkeypatch.delenv('MATH_MATE_LIVE_AI_TEST', raising=False)
-    # Tutoring tests expect the policy-v4 rules unless a test switches the bandit on itself.
+    # Tutoring tests expect the policy-v6 rules unless a test switches the bandit on itself.
     monkeypatch.delenv('MATH_MATE_BANDIT', raising=False)
     reset_fake_provider()
 
