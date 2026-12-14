@@ -1,6 +1,7 @@
 """Policy rule table: one check per rule, the escalation ladder and scripted students."""
 
 from dataclasses import replace
+from itertools import product
 
 import pytest
 
@@ -29,11 +30,12 @@ TOO_EARLY = {'mastery': 0.3, 'confidence': 0.33}
     ({'observation': seen(result='correct'), 'level': 2, 'mistakes_remaining': 1}, 'ask_question', 0, 'step_fixed_next_mistake'),
     ({'observation': seen(result='correct'), 'level': 2}, 'invite_resubmit', 2, 'step_fixed'),
     ({'intent': 'show_step', 'observation': None}, 'worked_step', 4, 'requested_step'),
-    ({'intent': 'explain', 'observation': None, 'level': 1}, 'explain_concept', 1, 'requested_explanation'),
+    ({'intent': 'explain', 'observation': None, 'level': 1}, 'explain_concept', 3, 'requested_explanation'),
+    ({'intent': 'explain', 'observation': None, 'level': 4}, 'explain_concept', 4, 'requested_explanation'),
     ({'observation': seen('asks_for_answer', 'none'), 'level': 4}, 'full_solution', 5, 'answer_requested_after_support'),
     ({'observation': seen('asks_for_answer', 'none'), 'level': 1, 'no_progress_streak': 2}, 'formula_reminder', 2, 'answer_requested_escalate'),
     ({'observation': seen('asks_for_answer', 'none'), 'level': 1}, 'formula_reminder', 2, 'answer_requested_escalate'),
-    ({'observation': seen('question', 'none'), 'level': 2}, 'explain_concept', 2, 'student_question'),
+    ({'observation': seen('question', 'none'), 'level': 2}, 'formula_reminder', 2, 'student_question'),
     ({'observation': seen('affirmation', 'none'), 'level': 2}, 'encourage', 2, 'acknowledged'),
 ])
 def test_rules_in_order(overrides, move, level, reason):
@@ -110,6 +112,55 @@ def test_confusion_changes_only_the_tone():
     assert decide(state(level=2, observation=seen(affect='confused'))).level == 3
 
 
+@pytest.mark.parametrize(('overrides', 'move', 'level'), [
+    ({}, 'formula_reminder', 2),                                          # no help yet: the start level
+    ({'mistake_type': 'reading'}, 'ask_question', 1),
+    ({'mistake_type': 'conceptual', **WEAK}, 'explain_concept', 3),       # start level 3: answered with an explanation
+    ({'misconception_seen': 2}, 'explain_concept', 3),
+    ({'observation': seen('question', 'none', 'frustrated')}, 'explain_concept', 3),
+    ({'level': 1, 'mistake_type': 'calculation', **STRONG}, 'ask_question', 1),
+    ({'level': 3}, 'explain_concept', 3),
+    ({'level': 4}, 'explain_concept', 4),                                 # never more help than the level reached
+])
+def test_a_question_is_answered_at_the_ladder_level_and_never_climbs_it(overrides, move, level):
+    decision = decide(state(**{'observation': seen('question', 'none'), **overrides}))
+    assert (decision.move, decision.level, decision.reason, decision.streak) == (move, level, 'student_question', 'keep')
+
+
+def test_the_explain_button_puts_the_ladder_at_the_explanation_level():
+    for current in (0, 1, 2, 3):
+        assert decide(state(intent='explain', observation=None, level=current)).level == 3
+    assert decide(state(intent='explain', observation=None, level=4)).level == 4
+
+
+# The help meter shows the most help given on the question (MOVE_ASSISTANCE in frontend/src/utils/workspace.js).
+# Within one mistake it must always equal the ladder level the policy is at, and the ladder must never go down.
+TURNS = {
+    'hint': ('hint', None), 'explain': ('explain', None), 'show_step': ('show_step', None),
+    'wrong': ('message', seen()), 'partial': ('message', seen(result='partial')),
+    'no_attempt': ('message', seen(result='none')), 'frustrated': ('message', seen(affect='frustrated')),
+    'question': ('message', seen('question', 'none')), 'confused_question': ('message', seen('question', 'none', 'confused')),
+    'answer_please': ('message', seen('asks_for_answer', 'none')), 'ok': ('message', seen('affirmation', 'none')),
+    'off_topic': ('message', seen('off_topic', 'none')), 'fixed': ('message', seen(result='correct')),
+}
+LEARNERS = [{}, {'mistake_type': 'conceptual', **WEAK}, {'mistake_type': 'calculation', **STRONG},
+            {'mistake_type': 'reading'}, {'misconception_seen': 2}, {'mistake_type': 'notation', **DEVELOPING}]
+
+
+@pytest.mark.parametrize('learner', LEARNERS)
+def test_the_help_meter_always_matches_the_ladder_and_the_ladder_never_drops(learner):
+    for script in product(TURNS, repeat=4):
+        current, meter = state(**learner), 0
+        for name in script:
+            intent, observation = TURNS[name]
+            current = replace(current, intent=intent, observation=observation)
+            decision = decide(current)
+            assert decision.level >= current.level, (script, name, decision)
+            meter = max(meter, decision.assistance)
+            current = replace(current, level=decision.level, turn_count=current.turn_count + 1, last_move=decision.move)
+            assert meter == current.level, (script, name, decision)
+
+
 def test_snapshot_is_json_ready():
     assert decide(state()).assistance == 2
     assert state().snapshot()['observation']['intent'] == 'attempt'
@@ -137,6 +188,18 @@ def test_a_student_who_keeps_asking_gets_the_solution_only_after_a_worked_step()
     moves = play([say(seen('asks_for_answer', 'none'))] * 6)
     assert moves == [('formula_reminder', 2), ('similar_example', 3), ('worked_step', 4),
                      ('full_solution', 5), ('invite_resubmit', 5), ('invite_resubmit', 5)]
+
+
+def test_a_student_who_asks_questions_climbs_only_by_trying():
+    moves = play([say(seen('question', 'none')), say(seen('question', 'none')), say(seen()),
+                  say(seen('question', 'none')), say(seen()), say(seen('question', 'none'))])
+    assert moves == [('formula_reminder', 2), ('formula_reminder', 2), ('similar_example', 3),
+                     ('explain_concept', 3), ('worked_step', 4), ('explain_concept', 4)]
+
+
+def test_explain_then_trying_continues_up_the_ladder_from_the_explanation():
+    moves = play([say(None, intent='explain'), say(seen()), say(seen('asks_for_answer', 'none'))])
+    assert moves == [('explain_concept', 3), ('worked_step', 4), ('full_solution', 5)]
 
 
 def test_show_step_then_asking_reveals_the_solution():

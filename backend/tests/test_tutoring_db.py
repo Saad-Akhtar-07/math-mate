@@ -233,6 +233,28 @@ def test_work_after_a_shown_solution_updates_learning_but_not_correctness_eviden
     assert profile['states']['2.5.1']['confidence'] == 0.333
 
 
+def test_only_unresolved_recent_misconceptions_count_towards_the_start_level(client):
+    http, connection = client
+    headers = user(http)
+    owner = user_id(connection, headers)
+    assert save(http, headers, PART, WRONG).status_code == 200     # creates the user
+    # fixed: seen twice, resolved once -> 1. still: seen twice -> 2. old: seen 3 times, over 90 days ago -> 0.
+    sightings = [('fixed', 'misconception_observed', 0), ('fixed', 'misconception_observed', 0),
+                 ('fixed', 'misconception_resolved', 0), ('still', 'misconception_observed', 0),
+                 ('still', 'misconception_observed', 0), *[('old', 'misconception_observed', 100)] * 3]
+    for misconception, kind, days_ago in sightings:
+        connection.execute('''insert into math_mate.learning_events
+            (user_id, question_part_id, outcome_code, kind, misconception_id, source_kind, source_id, created_at)
+            values (%s, %s, '2.5.1', %s, %s, 'assessment', %s, now() - make_interval(days => %s))''',
+            (owner, PART, kind, misconception, uuid.uuid4(), days_ago))
+    with connection.cursor(row_factory=dict_row) as cursor:
+        profile = learning.tutor_profile(cursor, owner, {'2.5.1'})
+    assert profile['misconceptions_seen'] == {'fixed': 1, 'still': 2}
+    assert learning.misconception_seen(profile, 'still') == 2 and learning.misconception_seen(profile, 'old') == 0
+    # The same rule as the student's "recurring difficulty" list.
+    assert {item['id']: item['seen'] for item in profile['recurring']} == {'still': 2, 'fixed': 2}
+
+
 def test_retries_duplicates_and_concurrent_turns(client):
     http, connection = client
     headers = user(http)
@@ -458,10 +480,10 @@ def test_the_bandit_logs_scores_and_learns_from_its_choices(client, monkeypatch)
     assert {key: first[key] for key in ('level', 'default', 'alternative', 'source', 'policy', 'bandit', 'skill',
                                         'mistake_type', 'mistake_index', 'has_assessment', 'score', 'closed')} == {
         'level': 2, 'default': 'formula_reminder', 'alternative': 'small_hint', 'source': 'real',
-        'policy': 'policy-v5-bandit', 'bandit': bandit.BANDIT_VERSION, 'skill': 'too_early',
+        'policy': 'policy-v6-bandit', 'bandit': bandit.BANDIT_VERSION, 'skill': 'too_early',
         'mistake_type': 'method', 'mistake_index': 0, 'has_assessment': True, 'score': None, 'closed': False}
     assert Decimal('0.2') <= first['chance'] <= Decimal('0.8')
-    assert turn_policy(connection, hint['id']) == 'policy-v5-bandit'
+    assert turn_policy(connection, hint['id']) == 'policy-v6-bandit'
 
     # A wrong attempt scores that choice 0 and the next help (level 3) is a new open decision.
     wrong = turn(http, headers, 'I think p = 300').json()
@@ -494,7 +516,7 @@ def test_with_the_bandit_off_nothing_is_logged_but_open_decisions_still_settle(c
 
     off = turn(http, headers, 'Please give me one small hint.', 'hint').json()
     assert (off['teaching_move'], decision_row(connection, off['id'])) == ('formula_reminder', None)
-    assert turn_policy(connection, off['id']) == 'policy-v4'
+    assert turn_policy(connection, off['id']) == 'policy-v6'
 
     monkeypatch.setenv('MATH_MATE_BANDIT', 'on')
     on = turn(http, headers, 'I think p = 300').json()

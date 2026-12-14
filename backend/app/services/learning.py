@@ -401,20 +401,32 @@ def project_skill_states(states):
     return states
 
 
+MISCONCEPTION_WINDOW_DAYS = 90
+# Misconceptions still open: seen more often than resolved (a full-mark resubmission) in the window.
+# One definition for the policy's start level and the tutor's "recurring difficulty" line.
+_OPEN_MISCONCEPTIONS = f'''from math_mate.learning_events
+            where user_id = %(user)s and misconception_id is not null
+                and created_at > now() - interval '{MISCONCEPTION_WINDOW_DAYS} days'
+            group by misconception_id
+            having count(*) filter (where kind = 'misconception_observed')
+                > count(*) filter (where kind = 'misconception_resolved')'''
+
+
 def tutor_profile(cursor, user_id, codes):
-    """Active contextual-BKT mastery plus misconception/help memory in one read."""
+    """Active contextual-BKT mastery plus misconception/help memory in one read.
+
+    misconceptions_seen holds, per open misconception, its sightings not yet resolved: the count the
+    policy's start level compares with REPEATED_MISCONCEPTION.
+    """
     cursor.execute(f'''select
         {skill_states_sql('s.outcome_code = any(%(codes)s)')} as states,
-        (select coalesce(jsonb_object_agg(misconception_id, seen), '{{}}') from (
-            select misconception_id, count(*) as seen from math_mate.learning_events
-            where user_id = %(user)s and kind = 'misconception_observed'
-            group by misconception_id) counts) as misconceptions_seen,
+        (select coalesce(jsonb_object_agg(misconception_id, unresolved), '{{}}') from (
+            select misconception_id, count(*) filter (where kind = 'misconception_observed')
+                - count(*) filter (where kind = 'misconception_resolved') as unresolved
+            {_OPEN_MISCONCEPTIONS}) counts) as misconceptions_seen,
         (select coalesce(jsonb_agg(jsonb_build_object('id', misconception_id, 'seen', seen) order by seen desc), '[]') from (
             select misconception_id, count(*) filter (where kind = 'misconception_observed') as seen
-            from math_mate.learning_events
-            where user_id = %(user)s and misconception_id is not null and created_at > now() - interval '90 days'
-            group by misconception_id
-            having count(*) filter (where kind = 'misconception_observed') > count(*) filter (where kind = 'misconception_resolved')
+            {_OPEN_MISCONCEPTIONS}
             order by seen desc limit 2) recurring) as recurring,
         (select round(avg(max_assistance)) from (select max_assistance from math_mate.tutor_sessions
             where user_id = %(user)s and state <> 'active' order by updated_at desc limit 5) recent) as help_level''',

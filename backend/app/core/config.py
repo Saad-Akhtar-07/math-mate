@@ -96,7 +96,7 @@ class BanditSettings:
 
 
 def bandit_settings():
-    """Phase 2 tutoring bandit (docs/tutoring-policy-plan.md). Off gives exactly the policy-v4 rules.
+    """Phase 2 tutoring bandit (docs/tutoring-policy-plan.md). Off gives exactly the policy-v6 rules.
 
     Team test accounts are listed so their tutoring is stored as test data and never learned from.
     """

@@ -34,6 +34,9 @@ MOVE_INSTRUCTIONS = {
 }
 # A misread question is usually fixed by reading it again, so the first question points there.
 READING_NOTE = 'This mistake comes from misreading the question: ask the student to re-read the part of the question this step depends on.'
+# A question is answered at the ladder's level (policy v6), so its reply must answer it within that move.
+QUESTION_NOTE = ('The student asked a question. Answer it briefly and directly first, but give no more help '
+                 'with their step than this move allows; then make the move.')
 # Moving on: current_mistake is already the next one, so the reply must not dwell on the fixed step.
 NEXT_MISTAKE_NOTE = 'The student has just corrected their previous step. Say so in a few words, then turn to the step in current_mistake.'
 TEMPLATES = {
@@ -97,6 +100,8 @@ def build_messages(context, decision, mistake, learner_card, typed_work, recent_
     instructions = MOVE_INSTRUCTIONS[decision.move]
     if decision.move == 'ask_question' and (mistake or {}).get('type') == 'reading':
         instructions = f'{instructions} {READING_NOTE}'
+    if decision.reason == 'student_question':
+        instructions = f'{QUESTION_NOTE} {instructions}'
     if decision.next_mistake:
         instructions = f'{NEXT_MISTAKE_NOTE} {instructions}'
     user = '\n\n'.join([

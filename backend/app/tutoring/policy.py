@@ -14,11 +14,12 @@ from dataclasses import asdict, dataclass
 from .bkt import skill_level
 from .schemas import Observation
 
-POLICY_VERSION = 'policy-v4'  # BKT start for every mistake, no skipping to the solution, capped mood bonus.
+POLICY_VERSION = 'policy-v6'  # v4 rules plus one ladder: the help shown always equals the level reached.
 # Hypotheses, not fitted: kept as named values so real data can test them later.
 TURN_CAP = 15
-REPEATED_MISCONCEPTION = 2           # a misconception seen this often starts at level 3
+REPEATED_MISCONCEPTION = 2           # a misconception still unresolved this often starts at level 3
 MAX_HINT_LEVEL = 4   # level 5 (full solution) only via the turn cap or an answer request after a worked step
+EXPLAIN_LEVEL = 3    # the level of explain_concept: pressing Explain puts the ladder there
 # Phase 2: decisions whose approach the bandit may choose (the level always comes from the rules).
 BANDIT_REASONS = ('first_help', 'no_progress', 'hint_requested', 'answer_requested_escalate', 'partial_progress')
 CONCEPT_MISTAKES = ('conceptual', 'method')
@@ -74,6 +75,7 @@ def skill(state):
 def start_level(state):
     # Contingent tutoring: each new mistake starts from what this student is likely to need.
     # An untrusted BKT state (fewer than two real answers) never changes the start.
+    # misconception_seen counts unresolved sightings in the last 90 days (learning.tutor_profile).
     if state.misconception_seen >= REPEATED_MISCONCEPTION:
         return 3
     if state.mistake_type == 'reading':
@@ -84,6 +86,13 @@ def start_level(state):
     if state.mistake_type in SLIP_MISTAKES and known == 'strong':
         return 1
     return 2
+
+
+def first_level(state):
+    """The level of a mistake's first help. Frustration adds a level here only, so at most once per mistake;
+    confusion often precedes learning, so it changes only the tone."""
+    affect = state.observation.affect if state.observation else 'neutral'
+    return min(MAX_HINT_LEVEL, start_level(state) + (affect == 'frustrated'))
 
 
 def approaches(level, state):
@@ -144,24 +153,27 @@ def decide(state: TutorState) -> Decision:
     if state.intent == 'show_step':
         return Decision('worked_step', MAX_HINT_LEVEL, 'requested_step')
     if state.intent == 'explain':
-        return Decision('explain_concept', state.level, 'requested_explanation')
+        # The button promises an explanation, which is level-3 help: the ladder records that it was given.
+        return Decision('explain_concept', max(state.level, EXPLAIN_LEVEL), 'requested_explanation')
     if observation and observation.intent == 'asks_for_answer':
         # Never blocked, never skipped to: one level per request, and a worked step always comes first.
         if state.level >= MAX_HINT_LEVEL:
             return Decision('full_solution', 5, 'answer_requested_after_support')
         level = min(MAX_HINT_LEVEL, state.level + 1) if state.level else start_level(state)
         return Decision(move_for(level, state), level, 'answer_requested_escalate', streak='increase')
+    affect = observation.affect if observation else 'neutral'
+    tone = 'warm' if affect in ('frustrated', 'confused') else 'neutral'
     if observation and observation.intent == 'question':
-        return Decision('explain_concept', state.level, 'student_question')
+        # A question is not a failed attempt: it is answered with the help of the level reached (the first
+        # help's level when none was given yet) and never climbs the ladder. Only attempts and requests do.
+        level = state.level or first_level(state)
+        move = 'explain_concept' if level >= EXPLAIN_LEVEL else move_for(level, state)
+        return Decision(move, level, 'student_question', tone)
     if observation and observation.intent == 'affirmation':
         return Decision('encourage', state.level, 'acknowledged')
 
-    affect = observation.affect if observation else 'neutral'
-    tone = 'warm' if affect in ('frustrated', 'confused') else 'neutral'
     if state.level == 0:
-        # Frustration adds a level only on a mistake's first help, so at most once per mistake.
-        # Confusion often precedes learning, so it changes only the tone.
-        level = min(MAX_HINT_LEVEL, start_level(state) + (affect == 'frustrated'))
+        level = first_level(state)
         if state.intent == 'hint':
             # The Hint button promises one small hint; Explain asks for more.
             level = min(level, 2)
