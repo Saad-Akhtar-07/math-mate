@@ -15,7 +15,8 @@ export function useTheme() {
     document.documentElement.dataset.theme = theme
     document.documentElement.style.colorScheme = theme
     // Matches --bg in theme.css so the browser bar blends with the page.
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#0f1016' : '#f6f5f0')
+    const background = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()
+    if (background) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', background)
   }, [theme])
 
   // Saved only on an explicit choice; until then index.html follows the device setting.

@@ -1,9 +1,6 @@
 /* The workspace owns its own viewport. The shared shell applies to student pages. */
-body:has(.app-shell.has-nav) { min-width: 0; }
 .app-shell.has-nav {
   --nav-width: 256px;
-  --page-max-width: 1200px;
-  --page-gutter: var(--space-4);
   min-height: 100dvh;
   padding-left: var(--nav-width);
   background: var(--bg);
@@ -121,7 +118,6 @@ html:has(.nv-drawer[open]) { overflow: hidden; }
 }
 
 @media (max-width: 720px) {
-  .app-shell.has-nav { --page-gutter: var(--space-2); }
   .nv { padding-inline: var(--space-1); }
   .nv-course { display: none; }
   .nv-mark { width: 32px; height: 32px; }

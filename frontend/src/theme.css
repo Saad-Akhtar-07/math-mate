@@ -14,6 +14,7 @@
   --line: #e2e0d6;
   --line-subtle: #ebe9e1;
   --line-strong: #cdcabe;
+  --control-line: #858294;
 
   /* Text */
   --ink: #1a1c29;
@@ -102,12 +103,15 @@
   --space-5: 40px;
   --space-6: 48px;
   --space-8: 64px;
+  --page-max-width: 1200px;
+  --page-gutter: var(--space-4);
+  --card-padding: var(--space-3);
 
   /* Shape */
   --border-width: 1px;
   --radius-control: 12px;
   --radius-card: 16px;
-  --radius-sm: 10px;
+  --radius-sm: var(--radius-control);
   --radius-md: var(--radius-control);
   --radius-lg: var(--radius-card);
   --radius-xl: var(--radius-card);
@@ -129,6 +133,7 @@
   --line: #35364C;
   --line-subtle: #2C2D40;
   --line-strong: #555770;
+  --control-line: #8286A0;
 
   --ink: #ecedf3;
   --ink-2: #b4b8c6;
@@ -188,7 +193,11 @@
   color-scheme: dark;
 }
 
-h1, h2, .brand-name { font-family: var(--font-display); }
+h1, h2, h3 { font-family: var(--font-display); }
+
+@media (max-width: 720px) {
+  :root { --page-gutter: var(--space-2); --card-padding: var(--space-2); }
+}
 
 /* Older variable names, mapped onto the roles above. */
 :root {

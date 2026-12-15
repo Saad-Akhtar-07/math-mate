@@ -414,7 +414,7 @@ export default function VisualResponseEditor({ block, value, ready, uploadsEnabl
       </div>}
     </div>
     {canvasMode ? <>
-      <div className="ws-drawing-tools" role="toolbar" aria-label="Drawing tools">
+      <div className="ws-drawing-tools" role="group" aria-label="Drawing tools">
         {tools.map(({ id, label, Icon }) => <button type="button" key={id} title={label} aria-label={label} aria-pressed={tool === id}
           className={tool === id ? 'is-selected' : ''} disabled={!ready} onClick={() => setTool(id)}><Icon size={17} /><span>{label}</span></button>)}
       </div>

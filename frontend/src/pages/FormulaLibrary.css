@@ -1,0 +1,41 @@
+.fl-inner { gap: var(--space-2); }
+.fl-toolbar { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; align-items: end; gap: var(--space-2); }
+.fl-toolbar label { display: grid; gap: var(--space-half); min-width: 0; color: var(--ink-2); font-size: var(--type-small); font-weight: var(--weight-strong); }
+.fl-toolbar input, .fl-toolbar select { width: 100%; min-height: var(--space-6); min-width: 0; padding: var(--space-1) var(--space-2); font-size: var(--type-body); font-weight: 400; }
+.fl-search { position: relative; display: grid; }
+.fl-search svg { position: absolute; inset-inline-start: 12px; top: 50%; translate: 0 -50%; pointer-events: none; }
+.fl-search input { padding-inline-start: var(--space-5); }
+
+.fl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.fl-card { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.fl-card h3, .fl-prompt h3 { margin: 0; font: var(--weight-strong) var(--type-heading) / 1.3 var(--font-display); }
+.fl-card p, .fl-study p { margin: 0; color: var(--ink-2); }
+.fl-equation { min-width: 0; padding: var(--space-1); border-radius: var(--radius-control); background: var(--lavender); color: var(--on-lavender); overflow: auto; }
+.fl-equation .katex-display { margin: var(--space-half) 0; }
+.fl-equation .katex-display > .katex { min-width: max-content; }
+.fl-variables { display: grid; gap: var(--space-half); margin: 0; font-size: var(--type-small); }
+.fl-variables > div { display: grid; grid-template-columns: minmax(48px, auto) minmax(0, 1fr); align-items: baseline; gap: var(--space-1); }
+.fl-variables dt { font-weight: var(--weight-strong); }
+.fl-variables dd { margin: 0; color: var(--ink-2); }
+.fl-application { border-top: var(--border-width) solid var(--line); padding-top: var(--space-1); font-size: var(--type-small); }
+.fl-source { margin-top: auto; align-self: flex-start; padding-block: var(--space-half); }
+.fl-source svg { flex: none; }
+
+.fl-study { display: grid; gap: var(--space-2); width: min(100%, 760px); margin-inline: auto; }
+.fl-flashcard { display: grid; gap: var(--space-2); min-width: 0; }
+.fl-study-controls { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-1); }
+.fl-study-controls > p { font-variant-numeric: tabular-nums; }
+.fl-prompt { display: grid; gap: var(--space-half); }
+.fl-prompt h3 { font-size: clamp(1.55rem, 3.5vw, 2.125rem); }
+.fl-prompt h3:focus { outline: none; }
+.fl-reveal { justify-self: start; }
+.fl-study-answer:not([hidden]) { display: grid; gap: var(--space-1); min-width: 0; }
+.fl-pagination { border-top: var(--border-width) solid var(--line); padding-top: var(--space-2); }
+.fl-rating { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.fl-rating button[aria-pressed="true"] { border-color: var(--brand); background: var(--lavender); color: var(--on-lavender); }
+.fl-toolbar button:disabled, .fl-study-controls button:disabled { cursor: default; opacity: .55; }
+
+@media (max-width: 700px) {
+  .fl-toolbar { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
+  .fl-card, .fl-flashcard { padding: var(--space-2); }
+}

@@ -34,6 +34,7 @@ function AccountMenu() {
   const wrapRef = useRef(null)
   const buttonRef = useRef(null)
   const menuRef = useRef(null)
+  const openAtEnd = useRef(false)
   const menuId = useId()
   const email = user?.email || ''
 
@@ -47,7 +48,8 @@ function AccountMenu() {
     }
     document.addEventListener('pointerdown', onPointer)
     document.addEventListener('keydown', onKey)
-    menuRef.current?.querySelector('[role="menuitem"]')?.focus()
+    const items = menuRef.current?.querySelectorAll('[role="menuitem"]')
+    items?.[openAtEnd.current ? items.length - 1 : 0]?.focus()
     return () => {
       document.removeEventListener('pointerdown', onPointer)
       document.removeEventListener('keydown', onKey)
@@ -69,20 +71,29 @@ function AccountMenu() {
     navigate('/sign-in', { replace: true })
   }
 
-  return <div className="nv-account" ref={wrapRef}>
+  return <div className="nv-account" ref={wrapRef} onBlur={(event) => {
+    if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false)
+  }}>
     <button ref={buttonRef} type="button" className="nv-account-button" aria-label="Account" title={email}
-      aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined} onClick={() => setOpen(!open)}>
+      aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined}
+      onClick={() => { openAtEnd.current = false; setOpen(!open) }}
+      onKeyDown={(event) => {
+        if (open || !['ArrowDown', 'ArrowUp'].includes(event.key)) return
+        event.preventDefault()
+        openAtEnd.current = event.key === 'ArrowUp'
+        setOpen(true)
+      }}>
       <span className="nv-avatar" aria-hidden="true">{(email.trim()[0] || '?').toUpperCase()}</span>
       <span className="nv-wide nv-account-copy"><strong>Profile &amp; settings</strong><span className="nv-account-email">{email}</span></span>
       <ChevronsUpDown className="nv-wide nv-account-chevron" size={16} aria-hidden="true" />
     </button>
     {open && <div className="nv-menu" id={menuId} role="menu" aria-label="Account" ref={menuRef} onKeyDown={moveFocus}>
       <p className="nv-menu-who"><UserRound size={18} aria-hidden="true" /><span>Signed in as<strong>{email}</strong></span></p>
-      <button type="button" role="menuitem" onClick={toggleTheme}>
+      <button type="button" role="menuitem" tabIndex="-1" onClick={toggleTheme}>
         {theme === 'light' ? <Moon size={18} aria-hidden="true" /> : <Sun size={18} aria-hidden="true" />}
         {theme === 'light' ? 'Dark mode' : 'Light mode'}
       </button>
-      <button type="button" role="menuitem" onClick={leave}><LogOut size={18} aria-hidden="true" />Sign out</button>
+      <button type="button" role="menuitem" tabIndex="-1" onClick={leave}><LogOut size={18} aria-hidden="true" />Sign out</button>
     </div>}
   </div>
 }
@@ -93,13 +104,13 @@ const groups = [
     { label: 'Learn', to: '/learn', Icon: BookOpen },
     { label: 'Practice', to: '/practice', Icon: BookOpenCheck },
     { label: 'AI Tutor', Icon: MessageCircle },
-    { label: 'Mock Exams', Icon: ClipboardList },
+    { label: 'Mock Exams', to: '/mock-exams', Icon: ClipboardList },
   ] },
   { label: 'Review', items: [
     { label: 'My Progress', to: '/progress', Icon: BarChart3 },
-    { label: 'Saved Questions', Icon: Bookmark },
-    { label: 'Mistake Notebook', Icon: NotebookPen },
-    { label: 'Formula Library', Icon: Calculator },
+    { label: 'Saved Questions', to: '/saved-questions', Icon: Bookmark },
+    { label: 'Mistake Notebook', to: '/mistake-notebook', Icon: NotebookPen },
+    { label: 'Formula Library', to: '/formula-library', Icon: Calculator },
   ] },
 ]
 

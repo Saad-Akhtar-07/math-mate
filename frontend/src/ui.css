@@ -5,7 +5,7 @@
 
 /* Plain text fields and selects. Composite editors own their outer border. */
 :where(.ui-input, .auth-field input, .sl-selects select) {
-  border: var(--border-width) solid var(--line-strong);
+  border: var(--border-width) solid var(--control-line);
   border-radius: var(--radius-control);
   color: var(--ink);
   background: var(--surface);
@@ -50,7 +50,6 @@
 @keyframes progress-slide { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .sk, .ws-skeleton, .sl-row-skeleton i, .ws-msg.is-arriving, .ws-tutor-avatar.is-busy, .tutor-mark.is-busy .tutor-mark-eyes, .rise, .fade-in, .route-loading > div, .route-mark, .dots i, .progress-line::after { animation: none; }
   .dots i { opacity: .7; }
   .progress-line::after { inset: 0; opacity: .5; }
 }

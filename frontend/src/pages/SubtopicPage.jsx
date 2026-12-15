@@ -9,6 +9,7 @@ import { questionMarks, questionProgress, summariseProgress } from '../utils/pro
 import { learnPath } from '../utils/paths.js'
 import { matchesQuestionFilters, paperLabel, paperSource, questionListFilters, readQuestionFilters } from '../utils/questionFilters.js'
 import NotFound from './NotFound.jsx'
+import './Dashboard.css'
 import './Subtopic.css'
 
 const PAGE_SIZE = 20

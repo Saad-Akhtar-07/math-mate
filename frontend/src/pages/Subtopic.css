@@ -1,7 +1,6 @@
 /* Questions in one subtopic. Colours come from theme.css. */
 .sl-page { background: var(--bg); color: var(--ink); }
-.sl-page:focus { outline: none; }
-.sl-inner { max-width: var(--page-max-width, 1200px); margin: 0 auto; padding: 32px var(--page-gutter, 32px) 72px; display: flex; flex-direction: column; gap: 24px; }
+.sl-inner { max-width: var(--page-max-width); margin: 0 auto; padding: var(--space-5) var(--page-gutter) var(--space-8); display: flex; flex-direction: column; gap: var(--space-3); }
 
 .sl-breadcrumb { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--ink-3); font-size: 14px; }
 .sl-breadcrumb a { color: var(--ink-2); }
@@ -12,7 +11,7 @@
 .sl-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 20px; }
 .sl-head-text { flex: 1 1 480px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .sl-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
-.sl-title-row h1 { margin: 0; font-size: clamp(32px, 4vw, 42px); font-weight: 700; line-height: 1.08; letter-spacing: -.015em; }
+.sl-title-row h1 { margin: 0; font-size: var(--type-page-title); font-weight: var(--weight-strong); line-height: var(--leading-heading); letter-spacing: -.015em; }
 .sl-code { padding: 5px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink-2); font-size: 15px; font-weight: 700; }
 .sl-head-text p { margin: 0; color: var(--ink-2); font-size: 17px; }
 .sl-start { min-height: 48px; padding: 0 20px; border-radius: var(--radius-md); display: inline-flex; align-items: center; gap: 10px; background: var(--brand); color: var(--on-brand); font-size: 16px; font-weight: 700; }
@@ -86,7 +85,7 @@
 .sl-page .previous-next { max-width: none; margin-top: 8px; }
 
 @media (max-width: 720px) {
-  .sl-inner { padding: 20px var(--page-gutter, 16px) 56px; gap: 20px; }
+  .sl-inner { padding: var(--space-3) var(--page-gutter) var(--space-5); }
   .sl-start { width: 100%; justify-content: center; }
   .sl-selects { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

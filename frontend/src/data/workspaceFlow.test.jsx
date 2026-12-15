@@ -32,9 +32,9 @@ const marked = (fields) => ({
 })
 
 let revision
-function workspace(questions) {
+function workspace(questions, path = '/topic/2/practice') {
   getQuestionBank.mockResolvedValue({ questions })
-  return render(<MemoryRouter initialEntries={['/topic/2/practice']}><Routes>
+  return render(<MemoryRouter initialEntries={[path]}><Routes>
     <Route path="/topic/:topicNumber/practice" element={<QuestionPracticePage />} />
   </Routes></MemoryRouter>)
 }
@@ -61,6 +61,18 @@ beforeEach(() => {
   submitStudentResponse.mockResolvedValue({ id: 'submission' })
 })
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
+
+test('a retry link opens the named part and restores saved working without checking it', async () => {
+  getStudentResponses.mockResolvedValue([{ question_part_id: 'q1-b', typed_work: 'My saved second part', revision: 2, attachments: [] }])
+  workspace([question([
+    { id: 'q1-a', label: '(a)', marks: 2, prompt: [paragraph('First part')] },
+    { id: 'q1-b', label: '(b)', marks: 2, prompt: [paragraph('Second part')] },
+  ])], '/topic/2/practice?question=q1&part=q1-b')
+  const answer = await openAnswer()
+  expect(answer.value).toBe('My saved second part')
+  expect(screen.getByRole('region', { name: 'Part (b), current part' }).contains(answer)).toBe(true)
+  expect(requestTutorReview).not.toHaveBeenCalled()
+})
 
 test('Check my work submits once, shows marks by the working and feedback in the tutor', async () => {
   requestTutorReview.mockResolvedValue(marked({}))

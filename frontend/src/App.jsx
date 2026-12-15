@@ -9,6 +9,10 @@ const HomePage = lazy(() => import('./pages/HomePage.jsx'))
 const LearnPage = lazy(() => import('./pages/LearnPage.jsx'))
 const PracticePage = lazy(() => import('./pages/PracticePage.jsx'))
 const ProgressPage = lazy(() => import('./pages/ProgressPage.jsx'))
+const SavedQuestionsPage = lazy(() => import('./pages/SavedQuestionsPage.jsx'))
+const MistakeNotebookPage = lazy(() => import('./pages/MistakeNotebookPage.jsx'))
+const FormulaLibraryPage = lazy(() => import('./pages/FormulaLibraryPage.jsx'))
+const MockExamsPage = lazy(() => import('./pages/MockExamsPage.jsx'))
 const SubtopicPage = lazy(() => import('./pages/SubtopicPage.jsx'))
 const QuestionPracticePage = lazy(() => import('./pages/QuestionPracticePage.jsx'))
 const NotFound = lazy(() => import('./pages/NotFound.jsx'))
@@ -44,6 +48,10 @@ function AuthenticatedApp() {
           <Route path="/learn/:topicNumber?/:subtopicCode?" element={<LearnPage />} />
           <Route path="/practice" element={<PracticeRedirect />} />
           <Route path="/progress" element={<ProgressPage />} />
+          <Route path="/saved-questions" element={<SavedQuestionsPage />} />
+          <Route path="/mistake-notebook" element={<MistakeNotebookPage />} />
+          <Route path="/formula-library" element={<FormulaLibraryPage />} />
+          <Route path="/mock-exams" element={<MockExamsPage />} />
           <Route path="/topic/:topicNumber" element={<PracticePage />} />
           <Route path="/topic/:topicNumber/questions" element={<SubtopicPage />} />
           <Route path="/topic/:topicNumber/practice" element={<QuestionPracticePage />} />

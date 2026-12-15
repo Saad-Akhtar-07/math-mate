@@ -1,24 +1,4 @@
-/* Product presentation layered over the existing practice workspace. */
-
-.brand { gap: 10px; font-size: 19px; font-weight: 700; letter-spacing: -.055em; }
-
-/* Home */
-
-.topic-card-top { display: flex; }
-.topic-status { padding: 4px 8px; border-radius: 5px; color: var(--text-tertiary); background: var(--surface-subtle); font-size: 10px; font-weight: 700; }
-.is-ready .topic-status { color: var(--accent); background: var(--accent-soft); }
-
-.topic-card-description { margin: 9px 0 0; color: var(--text-secondary); font-size: 13px; }
-
-/* Topic and subtopic directories */
-
-.topic-directory-page .topic-page-heading { max-width: 880px; }
-.topic-page-heading h1 { font-weight: 700; letter-spacing: -.045em; }
-.topic-directory-page .topic-page-heading { padding-bottom: 40px; }
-
-/* A compact question picker stays usable as the bank grows. */
-
-.practice-shell .ai-tutor-panel { border-radius: 10px; }
+/* Shared question rendering and diagrams. */
 .practice-shell .question-stimulus, .practice-shell .question-part-prompt { overflow-x: auto; }
 
 /* Question diagrams share theme colours with the rest of the workspace. */

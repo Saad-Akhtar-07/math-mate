@@ -145,7 +145,9 @@ export default function QuestionPracticePage() {
   const question = selectedQuestion && questionDetail?.id === selectedQuestion.id
     ? questionDetail : bundledQuestion || emptyQuestion
   // Until the learner picks a part, open the first one not yet answered with full marks.
-  const activePart = question.parts.find((part) => part.id === activePartId) || firstOpenPart(question.parts, reviews)
+  const activePart = question.parts.find((part) => part.id === activePartId)
+    || question.parts.find((part) => part.id === searchParams.get('part'))
+    || firstOpenPart(question.parts, reviews)
 
   const photoUploads = useSolutionUploads({
     scope: topicNumber,
@@ -413,6 +415,7 @@ export default function QuestionPracticePage() {
     const nextQuestion = visibleQuestions[nextIndex]
     const nextParams = new URLSearchParams(searchParams)
     nextParams.set('question', nextQuestion.id)
+    nextParams.delete('part')
     setSearchParams(nextParams, { state: navigationState })
     setActivePartId('')
     setMobileView('question')
@@ -866,11 +869,11 @@ export default function QuestionPracticePage() {
     <WorkspaceHeader backTo={backTo} backLabel={backLabel} position={selectedIndex + 1} total={visibleQuestions.length}
       onPrevious={() => moveTo(selectedIndex - 1)} onNext={() => moveTo(selectedIndex + 1)} tutorOpen={tutorOpen} onToggleTutor={toggleTutor} />
     <div className="ws-view-tabs" role="group" aria-label="Workspace view">
-      <button type="button" aria-pressed={mobileView === 'question'} onClick={() => setMobileView('question')}>Question</button>
-      <button type="button" aria-pressed={mobileView === 'tutor'} onClick={() => setMobileView('tutor')}>Tutor</button>
+      <button type="button" aria-pressed={mobileView === 'question'} aria-controls="workspace-question" onClick={() => setMobileView('question')}>Question</button>
+      <button type="button" aria-pressed={mobileView === 'tutor'} aria-controls="ai-tutor-panel" onClick={() => setMobileView('tutor')}>Tutor</button>
     </div>
-    <div className="ws-body" data-view={mobileView}>
-      <main className="ws-question" id="main-content" tabIndex="-1" ref={questionColumnRef}>
+    <main className="ws-body" id="main-content" tabIndex="-1" data-view={mobileView} aria-label="Question workspace">
+      <div className="ws-question" id="workspace-question" ref={questionColumnRef}>
         <div className="ws-question-inner">
           {responseLoadError && <div className="ws-alert" role="alert">{responseLoadError} <button type="button" className="ws-small-button" onClick={() => window.location.reload()}>Reload saved work</button></div>}
           {!responsesReady && hasQuestions && !responseLoadError && <p className="ws-quiet-status" role="status">Restoring your saved work…</p>}
@@ -906,7 +909,7 @@ export default function QuestionPracticePage() {
             </div>
           </article> : <QuestionPlaceholder topic={topic} loading={isLoading || detailLoading || (hasQuestions && waitingForStatus)} error={loadError || detailError} filtered={filtered} backTo={backTo} />}
         </div>
-      </main>
+      </div>
       {tutorOpen && <TutorResizer />}
       <TutorPanel
         className={tutorOpen ? '' : 'is-closed'}
@@ -923,6 +926,6 @@ export default function QuestionPracticePage() {
         onRetryMessage={(part, turn) => sendTutorMessage(part, turn.learner_message, turn.client_message_id, turn.intent || 'message')}
         onClose={toggleTutor}
       />
-    </div>
+    </main>
   </div>
 }

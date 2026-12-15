@@ -155,7 +155,8 @@ export default function TutorPanel({
   }, [chatTurns, reviews, speech.autoRead, voiceInput.state])
 
   useEffect(() => {
-    messageEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    messageEndRef.current?.scrollIntoView({ behavior: reduceMotion ? 'instant' : 'smooth', block: 'nearest' })
   }, [partReviews.length, partTurns.length, isBusy])
 
   const submitMessage = (event) => {

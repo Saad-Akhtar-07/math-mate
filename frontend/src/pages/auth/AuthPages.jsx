@@ -3,6 +3,7 @@ import { useEffect, useId, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthContext.jsx'
 import { supabase } from '../../auth/supabase.js'
+import ThemeToggle from '../../components/ThemeToggle.jsx'
 import './AuthPages.css'
 
 function AuthBrand() {
@@ -13,7 +14,7 @@ function AuthBrand() {
 }
 
 function AuthShell({ eyebrow = 'Student account', title, subtitle, children }) {
-  return <main className="auth-page" id="main-content">
+  return <main className="auth-page" id="main-content" tabIndex="-1">
     <aside className="auth-intro" aria-label="About Math Mate">
       <AuthBrand />
       <div className="auth-intro-copy">
@@ -28,7 +29,7 @@ function AuthShell({ eyebrow = 'Student account', title, subtitle, children }) {
       </ol>
     </aside>
     <section className="auth-main">
-      <div className="auth-mobile-brand"><AuthBrand /></div>
+      <div className="auth-topbar"><div className="auth-mobile-brand"><AuthBrand /></div><ThemeToggle /></div>
       <div className="auth-card">
         <header className="auth-heading">
           <p className="auth-eyebrow">{eyebrow}</p>

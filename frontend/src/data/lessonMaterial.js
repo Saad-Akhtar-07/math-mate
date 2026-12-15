@@ -1,6 +1,7 @@
+import { triangleArea } from './formulas.js'
+
 // These previews format existing statements in syllabus.js for revision.
 // Full lessons can use the same block types and kind: 'lesson' once reviewed.
-const triangleArea = String.raw`\text{Area}=\frac{1}{2}ab\sin C`
 
 export const lessonMaterial = {
   '5.4': {
