@@ -136,6 +136,9 @@ export default function QuestionPracticePage() {
   const saveVersionsRef = useRef(new Map())
   const saveQueuesRef = useRef(new Map())
   const busyPartsRef = useRef(new Set())
+  // Checks still being marked on this page, then the attempts the tutor should speak first about (by part).
+  const unfinishedChecksRef = useRef(new Set())
+  const guidanceDueRef = useRef(new Map())
   const questionColumnRef = useRef(null)
   const bundledQuestion = Array.isArray(selectedQuestion?.prompt) ? selectedQuestion : null
   const question = selectedQuestion && questionDetail?.id === selectedQuestion.id
@@ -243,6 +246,8 @@ export default function QuestionPracticePage() {
     setReviewErrors({})
     setChatTurns([])
     setChatStates({})
+    unfinishedChecksRef.current.clear()
+    guidanceDueRef.current.clear()
     saveTimersRef.current.forEach((timer) => clearTimeout(timer))
     saveTimersRef.current.clear()
     recoveryTimersRef.current.forEach(({ timer }) => clearTimeout(timer))
@@ -363,6 +368,26 @@ export default function QuestionPracticePage() {
     timer = setTimeout(refresh, pendingDelays[delayIndex++])
     return () => { cancelled = true; clearTimeout(timer) }
   }, [pendingReviewIds])
+
+  // The tutor speaks first after a checked attempt that lost marks. Only a check that finishes on this
+  // page counts, so opening old work never calls the AI. With the tutor hidden it waits until it is shown:
+  // help nobody saw must not make the next attempt count as assisted.
+  useEffect(() => {
+    for (const review of reviews) {
+      const partId = review.question_part_id
+      if (isPending(review.status)) {
+        unfinishedChecksRef.current.add(review.id)
+        guidanceDueRef.current.delete(partId)
+      } else if (unfinishedChecksRef.current.delete(review.id)) {
+        if (review.guidance_due) guidanceDueRef.current.set(partId, review)
+        else guidanceDueRef.current.delete(partId)
+      }
+    }
+    if (!tutorOpen) return
+    const due = [...guidanceDueRef.current.values()]
+    guidanceDueRef.current.clear()
+    due.forEach((review) => { void startGuidance(review) })
+  }, [reviews, tutorOpen])
 
   const hasPendingChatWork = chatTurns.some((item) => isPending(item.status))
     || Object.values(chatStates).includes('sending')
@@ -660,6 +685,7 @@ export default function QuestionPracticePage() {
           uploadSolutionImage(part.id, file, revision, { role: 'primary_visual', visualSource: 'canvas' }))
       }
       const review = await requestTutorReview(part.id, saved.revision)
+      if (!reviews.some((item) => item.id === review.id)) unfinishedChecksRef.current.add(review.id)
       setReviews((current) => {
         const withoutDuplicate = current.filter((item) => item.id !== review.id)
         return [...withoutDuplicate, review].sort((a, b) => a.attempt_number - b.attempt_number)
@@ -695,26 +721,40 @@ export default function QuestionPracticePage() {
         // The learner can still ask for help if saving their separate work area fails.
       }
     }
-    setChatStates((current) => ({ ...current, [part.id]: 'sending' }))
+    try {
+      await runTutorTurn(part.id, message, clientMessageId, intent)
+    } finally {
+      busyPartsRef.current.delete(part.id)
+    }
+  }
+
+  // The assessment's own id identifies the turn, so one attempt can never get two automatic replies.
+  // It does not move the learner to another part or block their working while the reply is written.
+  const startGuidance = (review) => runTutorTurn(review.question_part_id, 'I checked my work.', review.id, 'auto',
+    // Keeps the reply below its attempt even when this device's clock is behind the server's.
+    new Date(Math.max(Date.now(), new Date(review.created_at).getTime() + 1)).toISOString())
+
+  const runTutorTurn = async (partId, message, clientMessageId, intent, createdAt = new Date().toISOString()) => {
+    setChatStates((current) => ({ ...current, [partId]: 'sending' }))
     setChatTurns((current) => {
       const existing = current.find((turn) => turn.client_message_id === clientMessageId)
       const optimistic = {
         ...(existing || {}),
         id: existing?.id || clientMessageId,
         client_message_id: clientMessageId,
-        question_part_id: part.id,
+        question_part_id: partId,
         intent,
         learner_message: message,
         tutor_message: null,
         status: 'processing',
         error_message: null,
-        created_at: existing?.created_at || new Date().toISOString(),
+        created_at: existing?.created_at || createdAt,
       }
       return [...current.filter((turn) => turn.client_message_id !== clientMessageId), optimistic]
     })
     try {
       // Show the reply as it streams; the saved turn replaces it when the stream finishes.
-      const turn = await sendTutorChatMessage(part.id, message, clientMessageId, {
+      const turn = await sendTutorChatMessage(partId, message, clientMessageId, {
         intent,
         onEvent: ({ type, data }) => setChatTurns((current) => current.map((item) => {
           if (item.client_message_id !== clientMessageId) return item
@@ -728,9 +768,9 @@ export default function QuestionPracticePage() {
         ...current.filter((item) => item.client_message_id !== clientMessageId),
         turn,
       ])
-      setChatStates((current) => ({ ...current, [part.id]: 'complete' }))
+      setChatStates((current) => ({ ...current, [partId]: 'complete' }))
     } catch (error) {
-      setChatStates((current) => ({ ...current, [part.id]: 'error' }))
+      setChatStates((current) => ({ ...current, [partId]: 'error' }))
       setChatTurns((current) => current.map((turn) => (
         turn.client_message_id === clientMessageId
           ? { ...turn, status: 'failed', error_message: error.message }
@@ -745,8 +785,6 @@ export default function QuestionPracticePage() {
           return [...restored, ...transient]
         })
       }).catch(() => {})
-    } finally {
-      busyPartsRef.current.delete(part.id)
     }
   }
 

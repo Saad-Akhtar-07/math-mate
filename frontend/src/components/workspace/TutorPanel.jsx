@@ -103,7 +103,9 @@ export default function TutorPanel({
   const ready = availability === 'ready'
   const partLabel = activePart.label || 'Answer'
   const partReviews = reviews.filter((review) => review.question_part_id === activePart.id)
-  const partTurns = chatTurns.filter((turn) => turn.question_part_id === activePart.id)
+  // The learner never asked for an automatic reply, so one that failed is left out: the marks and help buttons remain.
+  const partTurns = chatTurns.filter((turn) => turn.question_part_id === activePart.id
+    && !(turn.intent === 'auto' && turn.status === 'failed'))
   const isReviewing = reviewState === 'reviewing' || partReviews.some((review) => isPending(review.status))
   const isChatting = chatState === 'sending' || partTurns.some((turn) => isPending(turn.status))
   const isBusy = isReviewing || isChatting
@@ -143,12 +145,13 @@ export default function TutorPanel({
     if (box.scrollHeight) box.style.height = `${box.scrollHeight}px`
   }, [chatInput])
 
-  // Read a reply aloud once it finishes, if the learner turned that on.
+  // Read a reply aloud once it finishes, if the learner turned that on. When the tutor is about to speak
+  // first, only that message is read; otherwise it would cut off the feedback halfway.
   useEffect(() => {
     for (const item of timeline) {
       const key = `${item.kind}:${item.value.client_message_id || item.value.id}`
       if (isPending(item.value.status)) awaitingVoice.current.add(key)
-      else if (awaitingVoice.current.delete(key) && item.value.status === 'completed' && speech.autoRead && voiceInput.state === 'idle') {
+      else if (awaitingVoice.current.delete(key) && item.value.status === 'completed' && !item.value.guidance_due && speech.autoRead && voiceInput.state === 'idle') {
         speech.play(item.kind, item.value.id, speechText(item))
       }
     }
@@ -220,7 +223,7 @@ export default function TutorPanel({
                 {item.value.status === 'completed' && <ReadAloud speech={speech} type="review" id={item.value.id} text={speechText(item)} disabled={voiceInput.state !== 'idle'} />}
               </div>}
           </div> : <div className="ws-turn" key={`chat-${item.value.client_message_id}`}>
-            <div className="ws-msg is-student is-arriving"><span className="sr-only">You</span><div className="ws-bubble">{item.value.learner_message}</div></div>
+            {item.value.intent !== 'auto' && <div className="ws-msg is-student is-arriving"><span className="sr-only">You</span><div className="ws-bubble">{item.value.learner_message}</div></div>}
             {item.value.status === 'completed' && <div className="ws-msg is-tutor">
               <TutorLabel>{TEACHING_MOVE_LABELS[item.value.teaching_move] || 'Tutor'}</TutorLabel>
               <div className="ws-bubble"><TutorText text={item.value.tutor_message} /></div>

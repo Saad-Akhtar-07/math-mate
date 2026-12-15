@@ -413,3 +413,104 @@ test('a desktop keeps one photo button and no camera input', async () => {
   expect(screen.queryByLabelText('Take a photo of your working')).toBeNull()
   vi.unstubAllGlobals()
 })
+
+// The tutor speaks first after a checked attempt that lost marks.
+
+const oneQuestion = () => [question([
+  { id: 'q1-a', label: '(a)', marks: 2, prompt: [paragraph('Solve x + 2 = 7.')] },
+  { id: 'q1-b', label: '(b)', marks: 2, prompt: [paragraph('Solve 2x = 9.')] },
+])]
+const pendingReview = (fields) => marked({ status: 'pending', outcome: null, marks_awarded: null, feedback: null, what_i_read: null, guidance_due: false, ...fields })
+const spokenFirst = (reply = 'What undoes adding 2?') => async (partId, message, clientMessageId, { intent }) => ({
+  id: `turn-${clientMessageId}`, client_message_id: clientMessageId, question_part_id: partId, intent, learner_message: message,
+  status: 'completed', teaching_move: 'ask_question', tutor_message: reply, created_at: new Date().toISOString(),
+})
+async function checkWork(text = 'x = 9') {
+  const answer = await openAnswer()
+  fireEvent.change(answer, { target: { value: text } })
+  fireEvent.click(screen.getByRole('button', { name: 'Check my work' }))
+}
+
+test('after a check loses marks the tutor speaks first, once, without a student message', async () => {
+  requestTutorReview.mockResolvedValue(pendingReview())
+  getTutorReview.mockResolvedValue(marked({ guidance_due: true }))
+  sendTutorChatMessage.mockImplementation(spokenFirst())
+  workspace(oneQuestion())
+  await checkWork()
+
+  const tutor = screen.getByRole('complementary', { name: 'Tutor' })
+  expect(await within(tutor).findByText('What undoes adding 2?', {}, { timeout: 3000 })).toBeTruthy()
+  expect(sendTutorChatMessage).toHaveBeenCalledTimes(1)
+  const [partId, , clientMessageId, options] = sendTutorChatMessage.mock.calls[0]
+  expect([partId, clientMessageId, options.intent]).toEqual(['q1-a', 'r1', 'auto'])
+  expect(within(tutor).queryByText('I checked my work.')).toBeNull()
+  expect(within(tutor).getByText('Level 1 of 5 · Think it through')).toBeTruthy()
+  // The mark comes first and the tutor's message sits below it.
+  const thread = tutor.querySelector('.ws-thread').textContent
+  expect(thread.indexOf('Attempt 1 checked')).toBeLessThan(thread.indexOf('What undoes adding 2?'))
+  // This attempt was made before any help, so it is still shown as independent.
+  expect(screen.getByText('Attempt 1 · Independent')).toBeTruthy()
+})
+
+test('full marks, or guidance switched off on the server, send nothing', async () => {
+  requestTutorReview.mockResolvedValue(pendingReview())
+  getTutorReview.mockResolvedValue(marked({ guidance_due: false }))
+  workspace(oneQuestion())
+  await checkWork()
+  expect(await screen.findByText('1 of 2 marks', {}, { timeout: 3000 })).toBeTruthy()
+  expect(sendTutorChatMessage).not.toHaveBeenCalled()
+})
+
+test('opening a question with old lost marks never calls the tutor', async () => {
+  getTutorReviews.mockResolvedValue([marked({ guidance_due: true })])
+  getStudentResponses.mockResolvedValue([{ question_part_id: 'q1-a', typed_work: 'x = 9', revision: 1, attachments: [], submitted: true }])
+  workspace(oneQuestion())
+  expect(await screen.findByText('1 of 2 marks')).toBeTruthy()
+  expect(sendTutorChatMessage).not.toHaveBeenCalled()
+})
+
+test('with the tutor hidden the message waits until the tutor is shown', async () => {
+  localStorage.setItem('practice-tutor-open-v1', 'false')
+  requestTutorReview.mockResolvedValue(pendingReview())
+  getTutorReview.mockResolvedValue(marked({ guidance_due: true }))
+  sendTutorChatMessage.mockImplementation(spokenFirst())
+  workspace(oneQuestion())
+  await checkWork()
+  expect(await screen.findByText('1 of 2 marks', {}, { timeout: 3000 })).toBeTruthy()
+  expect(sendTutorChatMessage).not.toHaveBeenCalled()
+
+  fireEvent.click(document.querySelector('.ws-tutor-toggle'))
+  expect(await screen.findByText('What undoes adding 2?')).toBeTruthy()
+  expect(sendTutorChatMessage).toHaveBeenCalledTimes(1)
+})
+
+test('a failed opening message stays out of the way and the help buttons still work', async () => {
+  requestTutorReview.mockResolvedValue(pendingReview())
+  getTutorReview.mockResolvedValue(marked({ guidance_due: true }))
+  sendTutorChatMessage.mockRejectedValueOnce(new Error('The tutor could not answer just now.'))
+  workspace(oneQuestion())
+  await checkWork()
+  const tutor = screen.getByRole('complementary', { name: 'Tutor' })
+  await waitFor(() => expect(sendTutorChatMessage).toHaveBeenCalledTimes(1), { timeout: 3000 })
+  await waitFor(() => expect(within(tutor).getByRole('button', { name: 'Give me a hint' }).disabled).toBe(false))
+  expect(within(tutor).getByText('Look again at your second line.')).toBeTruthy()
+  expect(within(tutor).queryByRole('button', { name: 'Retry' })).toBeNull()
+  expect(within(tutor).queryByText('The tutor could not answer just now.')).toBeNull()
+
+  sendTutorChatMessage.mockImplementation(spokenFirst('Try subtracting.'))
+  fireEvent.click(within(tutor).getByRole('button', { name: 'Give me a hint' }))
+  expect(await within(tutor).findByText('Try subtracting.')).toBeTruthy()
+  expect(sendTutorChatMessage.mock.calls[1][3].intent).toBe('hint')
+})
+
+test('a message about one part does not pull the student away from another', async () => {
+  requestTutorReview.mockResolvedValue(pendingReview())
+  getTutorReview.mockResolvedValue(marked({ guidance_due: true }))
+  sendTutorChatMessage.mockImplementation(spokenFirst())
+  workspace(oneQuestion())
+  await checkWork()
+  await waitFor(() => expect(requestTutorReview).toHaveBeenCalled())
+  fireEvent.click(within(screen.getByRole('region', { name: 'Part (b)' })).getByRole('button'))
+  await waitFor(() => expect(sendTutorChatMessage).toHaveBeenCalledTimes(1), { timeout: 3000 })
+  expect(screen.getByRole('region', { name: 'Part (b), current part' })).toBeTruthy()
+})

@@ -5,7 +5,7 @@ from itertools import product
 
 import pytest
 
-from backend.app.tutoring.policy import TURN_CAP, TutorState, decide
+from backend.app.tutoring.policy import AUTO_LEVEL_LIMIT, TURN_CAP, TutorState, decide, move_for, start_level
 from backend.app.tutoring.schemas import Observation
 
 
@@ -233,3 +233,54 @@ def test_every_mistake_starts_from_its_own_type_and_skill():
     ], mistake_type='calculation', mistakes_remaining=2, **STRONG)
     assert moves == [('ask_question', 1), ('ask_question', 0), ('similar_example', 3),
                      ('ask_question', 0), ('ask_question', 1)]
+
+
+# Policy v7: the tutor speaks first after a checked attempt that lost marks.
+
+def checked(**overrides):
+    return decide(state(**{'intent': 'auto', 'observation': None, **overrides}))
+
+
+@pytest.mark.parametrize('learner', LEARNERS)
+def test_speaking_first_starts_at_the_level_this_student_needs(learner):
+    current = state(**learner)
+    decision = checked(**learner)
+    assert (decision.level, decision.reason) == (start_level(current), 'check_first_help')
+    assert decision.move == move_for(decision.level, current)
+
+
+def test_another_failed_check_climbs_one_level_and_then_offers_the_next_step():
+    levels, level, last = [], 0, None
+    for _ in range(4):
+        decision = checked(level=level, last_move=last)
+        levels.append((decision.level, decision.reason))
+        level, last = decision.level, decision.move
+    assert levels == [(2, 'check_first_help'), (3, 'check_no_progress'), (3, 'check_stuck'), (3, 'check_stuck')]
+
+
+def test_staying_at_level_three_changes_the_approach_and_the_tone():
+    decision = checked(level=3, last_move='similar_example')
+    assert (decision.move, decision.tone) == ('explain_concept', 'warm')
+
+
+def test_better_marks_hold_the_level():
+    for level in (1, 2, 3):
+        decision = checked(level=level, improved=True)
+        assert (decision.level, decision.reason, decision.streak) == (level, 'check_improved', 'reset')
+
+
+def test_speaking_first_never_gives_a_worked_step_or_the_solution():
+    for learner in LEARNERS:
+        for level in range(6):
+            for improved in (False, True):
+                for turn_count in (0, TURN_CAP, TURN_CAP + 5):
+                    decision = checked(**learner, level=level, improved=improved, turn_count=turn_count)
+                    assert 1 <= decision.assistance <= AUTO_LEVEL_LIMIT
+
+
+def test_after_the_tutor_spoke_first_a_hint_goes_up_from_the_students_own_level():
+    weak = {'mistake_type': 'conceptual', **WEAK}
+    assert decide(state(intent='hint', observation=None, **weak)).level == 2      # asked first: one small hint
+    opened = checked(**weak)
+    assert opened.level == 3
+    assert decide(state(intent='hint', observation=None, level=opened.level, **weak)).level == 4

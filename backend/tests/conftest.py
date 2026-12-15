@@ -46,8 +46,9 @@ def no_paid_ai(request, monkeypatch):
         return
     monkeypatch.setenv('MATH_MATE_AI_PROVIDER', 'fake')
     monkeypatch.delenv('MATH_MATE_LIVE_AI_TEST', raising=False)
-    # Tutoring tests expect the policy-v6 rules unless a test switches the bandit on itself.
+    # Tutoring tests expect the policy-v7 rules unless a test switches the bandit on itself.
     monkeypatch.delenv('MATH_MATE_BANDIT', raising=False)
+    monkeypatch.delenv('MATH_MATE_AUTO_GUIDANCE', raising=False)
     reset_fake_provider()
 
     def blocked(_transport, outgoing):
@@ -116,6 +117,12 @@ def client(monkeypatch):
                 and column_name = 'finalization_status'""").fetchone()
         if finalization_column is None:
             connection.execute((PROJECT_ROOT / 'supabase/migrations' / '20261130010000_assessment_finalization.sql').read_text(encoding='utf-8'))
+
+        intent_constraint = connection.execute("""select pg_get_constraintdef(oid)
+            from pg_constraint where conrelid = 'math_mate.tutor_turns'::regclass
+                and conname = 'tutor_turns_intent_check'""").fetchone()
+        if not intent_constraint or "'auto'" not in intent_constraint[0]:
+            connection.execute((PROJECT_ROOT / 'supabase/migrations' / '20261216000000_tutor_auto_guidance.sql').read_text(encoding='utf-8'))
 
         @contextmanager
         def request_connection(autocommit=False):

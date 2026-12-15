@@ -89,6 +89,11 @@ def ai_enabled():
     return settings.provider == 'fake' or (settings.provider == 'deepseek' and bool(settings.api_key))
 
 
+def auto_guidance_enabled():
+    """The tutor speaks first after a checked attempt that lost marks. Off: it waits to be asked."""
+    return os.getenv('MATH_MATE_AUTO_GUIDANCE', 'on').strip().lower() != 'off'
+
+
 @dataclass(frozen=True)
 class BanditSettings:
     enabled: bool
@@ -96,7 +101,7 @@ class BanditSettings:
 
 
 def bandit_settings():
-    """Phase 2 tutoring bandit (docs/tutoring-policy-plan.md). Off gives exactly the policy-v6 rules.
+    """Phase 2 tutoring bandit (docs/tutoring-policy-plan.md). Off gives exactly the policy-v7 rules.
 
     Team test accounts are listed so their tutoring is stored as test data and never learned from.
     """

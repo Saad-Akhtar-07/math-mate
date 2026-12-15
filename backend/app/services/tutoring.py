@@ -25,7 +25,7 @@ from psycopg.types.json import Jsonb
 
 from ..ai.prompts import prompt
 from ..ai.types import AIError, user_message
-from ..core.config import ai_enabled, ai_settings, bandit_settings
+from ..core.config import ai_enabled, ai_settings, auto_guidance_enabled, bandit_settings
 from ..db.connection import connect
 from ..tutoring import bandit, composer, observer, policy
 from ..tutoring.leak_guard import without_student_text
@@ -34,6 +34,8 @@ from . import learning
 
 logger = logging.getLogger(__name__)
 CARRIED_LEVEL_LIMIT = 3
+# Stored as the student's side of an automatic turn. No digits: the leak guard trusts numbers the student wrote.
+CHECK_MESSAGE = 'I checked my work.'
 
 
 @dataclass
@@ -55,6 +57,12 @@ class TurnPlan:
     bandit_on: bool = False
     board: dict = field(default_factory=dict)   # (level, approach) -> (wins, losses), real data only
     data_source: str = 'real'
+    improved: bool = False      # automatic turns: this attempt earned more marks than the one before
+
+
+def guidance_due(marks_awarded, marks_maximum):
+    """Whether the tutor should speak first about a marked attempt."""
+    return auto_guidance_enabled() and ai_enabled() and marks_awarded < marks_maximum
 
 
 def policy_version():
@@ -178,6 +186,20 @@ def _retry_turn(cursor, owner, part_id, body):
     return cursor.fetchone(), session
 
 
+def _check_guidance_due(cursor, session, assessment_id):
+    """An automatic turn is only for this part's latest marked attempt, and only if it lost marks.
+
+    The session belongs to this student and part, and points at the latest marked attempt.
+    Raising rolls back, so a refused request leaves no session or turn behind.
+    """
+    if session['current_assessment_id'] == assessment_id:
+        cursor.execute('select marks_awarded, marks_maximum from math_mate.assessments where id = %s', (assessment_id,))
+        row = cursor.fetchone()
+        if row and guidance_due(row['marks_awarded'], row['marks_maximum']):
+            return
+    raise HTTPException(409, 'There is no new marked attempt to talk about.')
+
+
 def start_turn(part_id, body, owner):
     """Commit the turn as processing and gather its context. Returns a TurnPlan, or a finished turn on retry."""
     if not ai_enabled():
@@ -186,6 +208,9 @@ def start_turn(part_id, body, owner):
     # Finalize (or wait for the worker finalizing) before the tutor reads them.
     from . import assessments
     assessments.ensure_part_finalized(owner, part_id)
+    automatic = body.intent == 'auto'
+    if automatic:
+        body = body.model_copy(update={'message': CHECK_MESSAGE})
     with connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
         # One round trip: the question, the saved draft and whether this message was sent before.
         cursor.execute('''select q.question_data,
@@ -208,6 +233,8 @@ def start_turn(part_id, body, owner):
                 return turn
         else:
             session = _active_session(cursor, owner, part_id)
+            if automatic:
+                _check_guidance_due(cursor, session, body.client_message_id)
             turn = _insert_turn(cursor, session, owner, body)
 
         bandit_on = bandit_settings().enabled
@@ -221,9 +248,17 @@ def start_turn(part_id, body, owner):
                 from math_mate.tutor_bandit_decisions
                 where %(bandit_on)s and bandit_version = %(bandit_version)s and data_source = 'real'
                     and score is not null
-                group by level, chosen) board) as board''',
+                group by level, chosen) board) as board,
+            -- Automatic turns only: did this attempt earn more marks than the marked attempt before it?
+            coalesce((select a.marks_awarded > (select earlier.marks_awarded from math_mate.assessments earlier
+                    join math_mate.response_submissions before on before.id = earlier.submission_id
+                    where before.response_id = s.response_id and before.response_revision < s.response_revision
+                        and earlier.status = 'completed'
+                    order by before.response_revision desc, earlier.created_at desc limit 1)
+                from math_mate.assessments a join math_mate.response_submissions s on s.id = a.submission_id
+                where %(automatic)s and a.id = %(assessment)s), false) as improved''',
             {'assessment': session['current_assessment_id'], 'session': session['id'],
-             'bandit_on': bandit_on, 'bandit_version': bandit.BANDIT_VERSION})
+             'automatic': automatic, 'bandit_on': bandit_on, 'bandit_version': bandit.BANDIT_VERSION})
         history = cursor.fetchone()
         mistakes = history['mistakes'] or []
         index = session['mistake_index']
@@ -239,6 +274,7 @@ def start_turn(part_id, body, owner):
             typed_work=row['typed_work'] or '', mastery=mastery, confidence=confidence,
             misconception_seen=learning.misconception_seen(profile, (mistake or {}).get('misconception_id')),
             bandit_on=bandit_on, board=scoreboard(history['board']), data_source=data_source(owner),
+            improved=history['improved'],
         )
     return plan
 
@@ -264,6 +300,7 @@ def produce(plan, emit):
             no_progress_streak=plan.session['no_progress_streak'], turn_count=plan.session['turn_count'],
             mistakes_remaining=plan.mistakes_remaining,
             last_move=plan.recent[-1]['teaching_move'] if plan.recent else None,
+            improved=plan.improved,
         )
         decision, choice = policy.decide(state), None
         if plan.bandit_on:
@@ -332,7 +369,7 @@ def finish_turn(plan, state, decision, observation, text, choice=None, outcome=N
         cursor.execute('''with session as (update math_mate.tutor_sessions set level = %(level)s,
                 max_assistance = greatest(max_assistance, %(assistance)s),
                 no_progress_streak = case when %(reset)s then 0 else no_progress_streak + %(increase)s end,
-                turn_count = turn_count + 1, mistake_index = mistake_index + %(next)s,
+                turn_count = turn_count + %(counted)s, mistake_index = mistake_index + %(next)s,
                 solution_shown = solution_shown or %(solution)s, policy_version = %(policy)s, updated_at = now()
                 where id = %(session)s),
             settled as (update math_mate.tutor_bandit_decisions set score = %(score)s,
@@ -355,6 +392,8 @@ def finish_turn(plan, state, decision, observation, text, choice=None, outcome=N
                 'level': decision.level, 'assistance': decision.assistance, 'reset': decision.streak == 'reset',
                 'increase': int(decision.streak == 'increase'), 'next': int(decision.next_mistake),
                 'solution': decision.move == 'full_solution',
+                # Speaking first must not bring the turn cap, and so the full solution, any closer.
+                'counted': int(plan.turn['intent'] != 'auto'),
                 'policy': bandit.POLICY_VERSION if plan.bandit_on else policy.POLICY_VERSION,
                 'session': plan.session['id'], 'turn': plan.turn['id'],
                 'observation': Jsonb(observation.model_dump()) if observation else None,

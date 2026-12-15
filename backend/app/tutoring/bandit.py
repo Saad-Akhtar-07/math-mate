@@ -23,7 +23,7 @@ from dataclasses import dataclass, replace
 from . import policy
 
 BANDIT_VERSION = 'bandit-v1'          # Beta(1, 1) prior, 20% floor, the scoring rules below
-POLICY_VERSION = 'policy-v6-bandit'   # label for every turn while the bandit is switched on (policy-v6 rules)
+POLICY_VERSION = 'policy-v7-bandit'   # label for every turn while the bandit is switched on (policy-v7 rules)
 MIN_CHANCE = 0.2                      # safety: each approach always keeps at least this chance
 PRIOR = (1.0, 1.0)                    # (wins, losses) before any data: every success rate equally likely
 GRID = 2000                           # integration cells: ample for thousands of tries per approach

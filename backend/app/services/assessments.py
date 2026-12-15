@@ -88,6 +88,8 @@ def serialize(row, part_id, attempt_number):
         'review': result.get('review') if outcome == 'marked' else None,
         'error_message': user_message(row['error_code']) if status == 'failed' else None,
         'can_retry': can_retry(status, row['run_count'], row.get('error_code'), row.get('visual_submission', False)),
+        # The page then asks the tutor to speak first about this attempt (intent 'auto').
+        'guidance_due': outcome == 'marked' and tutoring.guidance_due(row['marks_awarded'], row['marks_maximum']),
         'created_at': row['created_at'],
     }
 
