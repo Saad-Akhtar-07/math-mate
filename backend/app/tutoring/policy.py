@@ -14,14 +14,16 @@ from dataclasses import asdict, dataclass
 from .bkt import skill_level
 from .schemas import Observation
 
-POLICY_VERSION = 'policy-v6'  # v4 rules plus one ladder: the help shown always equals the level reached.
+POLICY_VERSION = 'policy-v7'  # v6 rules (one ladder) plus: the tutor speaks first after a checked attempt.
 # Hypotheses, not fitted: kept as named values so real data can test them later.
 TURN_CAP = 15
 REPEATED_MISCONCEPTION = 2           # a misconception still unresolved this often starts at level 3
 MAX_HINT_LEVEL = 4   # level 5 (full solution) only via the turn cap or an answer request after a worked step
+AUTO_LEVEL_LIMIT = 3  # help the tutor gives unasked stops below a worked step, which the student must request
 EXPLAIN_LEVEL = 3    # the level of explain_concept: pressing Explain puts the ladder there
 # Phase 2: decisions whose approach the bandit may choose (the level always comes from the rules).
-BANDIT_REASONS = ('first_help', 'no_progress', 'hint_requested', 'answer_requested_escalate', 'partial_progress')
+BANDIT_REASONS = ('first_help', 'no_progress', 'hint_requested', 'answer_requested_escalate', 'partial_progress',
+                  'check_first_help', 'check_improved', 'check_no_progress', 'check_stuck')
 CONCEPT_MISTAKES = ('conceptual', 'method')
 SLIP_MISTAKES = ('calculation', 'notation')
 # Mirrored by MOVE_ASSISTANCE in frontend/src/utils/workspace.js. talk_through and completion_step are the
@@ -35,7 +37,7 @@ ASSISTANCE = {
 
 @dataclass(frozen=True)
 class TutorState:
-    intent: str                          # message | hint | explain | show_step
+    intent: str                          # message | hint | explain | show_step | auto
     observation: Observation | None = None
     mistake_type: str | None = None
     misconception_seen: int = 0
@@ -46,6 +48,7 @@ class TutorState:
     turn_count: int = 0
     mistakes_remaining: int = 0          # mistakes after the current one
     last_move: str | None = None
+    improved: bool = False               # auto only: this attempt earned more marks than the one before
 
     def snapshot(self):
         data = asdict(self)
@@ -135,7 +138,28 @@ def bandit_options(decision, state):
     return approaches(decision.level, state)
 
 
+def decide_after_check(state):
+    """The tutor speaks first: a checked attempt lost marks and the student has not asked for anything.
+
+    The level starts where this student is likely to need it, holds while the marks are improving and
+    otherwise climbs one step per attempt. It never passes AUTO_LEVEL_LIMIT and never gives the solution,
+    whatever the turn count: more help than that is offered, and the student decides.
+    """
+    if state.level == 0:
+        level = min(AUTO_LEVEL_LIMIT, start_level(state))
+        return Decision(move_for(level, state), level, 'check_first_help')
+    if state.improved:
+        level = min(AUTO_LEVEL_LIMIT, state.level)
+        return Decision(move_for(level, state, alternate=True), level, 'check_improved', streak='reset')
+    stuck = state.level >= AUTO_LEVEL_LIMIT
+    level = AUTO_LEVEL_LIMIT if stuck else state.level + 1
+    return Decision(move_for(level, state, alternate=True), level, 'check_stuck' if stuck else 'check_no_progress',
+                    'warm' if stuck else 'neutral', streak='increase')
+
+
 def decide(state: TutorState) -> Decision:
+    if state.intent == 'auto':
+        return decide_after_check(state)
     observation = state.observation
     if state.turn_count >= TURN_CAP:
         return Decision('full_solution', 5, 'turn_cap')

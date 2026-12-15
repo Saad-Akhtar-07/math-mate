@@ -39,6 +39,16 @@ QUESTION_NOTE = ('The student asked a question. Answer it briefly and directly f
                  'with their step than this move allows; then make the move.')
 # Moving on: current_mistake is already the next one, so the reply must not dwell on the fixed step.
 NEXT_MISTAKE_NOTE = 'The student has just corrected their previous step. Say so in a few words, then turn to the step in current_mistake.'
+# The tutor speaks first after a checked attempt (policy v7): the student has not asked for anything.
+CHECK_NOTE = ('The student has just had this work marked and has not asked anything: you are starting the conversation. '
+              'Mention their own step from current_mistake. Do not repeat their marks, and keep it short.')
+CHECK_NOTES = {
+    'check_first_help': CHECK_NOTE,
+    'check_no_progress': CHECK_NOTE,
+    'check_improved': f'{CHECK_NOTE} This attempt earned more marks than the one before: say so in a few words first.',
+    'check_stuck': (f'{CHECK_NOTE} They are still stuck, so finish by saying they can press "Show the next step" '
+                    'if they would like to see it done.'),
+}
 TEMPLATES = {
     'invite_resubmit': 'That looks right. Update your working in the answer box, then press Check work to see your marks.',
     'redo_after_solution': 'Now write the full solution yourself in the answer box, then press Check work to see your marks.',
@@ -102,6 +112,8 @@ def build_messages(context, decision, mistake, learner_card, typed_work, recent_
         instructions = f'{instructions} {READING_NOTE}'
     if decision.reason == 'student_question':
         instructions = f'{QUESTION_NOTE} {instructions}'
+    if decision.reason in CHECK_NOTES:
+        instructions = f'{CHECK_NOTES[decision.reason]} {instructions}'
     if decision.next_mistake:
         instructions = f'{NEXT_MISTAKE_NOTE} {instructions}'
     user = '\n\n'.join([

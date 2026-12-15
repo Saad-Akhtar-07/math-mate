@@ -480,10 +480,10 @@ def test_the_bandit_logs_scores_and_learns_from_its_choices(client, monkeypatch)
     assert {key: first[key] for key in ('level', 'default', 'alternative', 'source', 'policy', 'bandit', 'skill',
                                         'mistake_type', 'mistake_index', 'has_assessment', 'score', 'closed')} == {
         'level': 2, 'default': 'formula_reminder', 'alternative': 'small_hint', 'source': 'real',
-        'policy': 'policy-v6-bandit', 'bandit': bandit.BANDIT_VERSION, 'skill': 'too_early',
+        'policy': 'policy-v7-bandit', 'bandit': bandit.BANDIT_VERSION, 'skill': 'too_early',
         'mistake_type': 'method', 'mistake_index': 0, 'has_assessment': True, 'score': None, 'closed': False}
     assert Decimal('0.2') <= first['chance'] <= Decimal('0.8')
-    assert turn_policy(connection, hint['id']) == 'policy-v6-bandit'
+    assert turn_policy(connection, hint['id']) == 'policy-v7-bandit'
 
     # A wrong attempt scores that choice 0 and the next help (level 3) is a new open decision.
     wrong = turn(http, headers, 'I think p = 300').json()
@@ -516,7 +516,7 @@ def test_with_the_bandit_off_nothing_is_logged_but_open_decisions_still_settle(c
 
     off = turn(http, headers, 'Please give me one small hint.', 'hint').json()
     assert (off['teaching_move'], decision_row(connection, off['id'])) == ('formula_reminder', None)
-    assert turn_policy(connection, off['id']) == 'policy-v6'
+    assert turn_policy(connection, off['id']) == 'policy-v7'
 
     monkeypatch.setenv('MATH_MATE_BANDIT', 'on')
     on = turn(http, headers, 'I think p = 300').json()
@@ -541,3 +541,116 @@ def test_with_the_bandit_off_nothing_is_logged_but_open_decisions_still_settle(c
     assess(http, headers, revision)
     assert (decision_row(connection, stuck['id'])['score'], decision_row(connection, stuck['id'])['score_source']) == (0, 'marker')
     assert open_decisions(connection, owner) == 0
+
+
+# Policy v7: the tutor speaks first after a checked attempt that lost marks.
+
+def speak_first(http, headers, assessment_id):
+    return turn(http, headers, 'ignored', 'auto', assessment_id)
+
+
+def test_the_tutor_speaks_first_once_per_attempt_and_climbs_with_each_failed_check(client):
+    http, connection = client
+    headers = user(http)
+    owner = user_id(connection, headers)
+    save(http, headers, PART, WRONG)
+    first = assess(http, headers, 1).json()
+    assert first['guidance_due'] is False                       # nothing is marked yet
+    assert assessments(http, headers)[0]['guidance_due'] is True
+    composers, observers = calls(connection, 'composer'), calls(connection, 'observer')
+
+    opened = speak_first(http, headers, first['id']).json()
+    assert (opened['status'], opened['intent'], opened['teaching_move']) == ('completed', 'auto', 'formula_reminder')
+    assert opened['learner_message'] == 'I checked my work.'    # the server's text, never the browser's
+    # A second tab or a refresh gets the same reply without another model call.
+    assert speak_first(http, headers, first['id']).json()['id'] == opened['id']
+    assert (calls(connection, 'composer'), calls(connection, 'observer')) == (composers + 1, observers)
+
+    moves, work, revision = [], WRONG, 1
+    for line in ('p = 301', 'p = 300'):
+        # now() stands still inside the test's one transaction; real turns are minutes apart.
+        connection.execute("""update math_mate.tutor_turns set created_at = created_at - interval '1 minute'
+            where user_id = %s""", (owner,))
+        work += f'\n{line}'
+        revision = save(http, headers, PART, work, revision).json()['revision']
+        job = assess(http, headers, revision).json()
+        moves.append(speak_first(http, headers, job['id']).json()['teaching_move'])
+    rows = connection.execute('''select reason, assistance, policy_version from math_mate.tutor_turns
+        where user_id = %s order by created_at, id''', (owner,)).fetchall()
+    reasons = {(reason, assistance) for reason, assistance, _ in rows}
+    assert reasons == {('check_first_help', 2), ('check_no_progress', 3), ('check_stuck', 3)}
+    assert {version for _, _, version in rows} == {'policy-v7'}
+    assert moves == ['similar_example', 'explain_concept']      # still stuck: a different approach, not the same again
+    level, turn_count, shown = connection.execute('''select level, turn_count, solution_shown from math_mate.tutor_sessions
+        where user_id = %s and state = 'active' ''', (owner,)).fetchone()
+    assert (level, turn_count, shown) == (3, 0, False)          # speaking first never moves the turn cap closer
+
+    # The first attempt stays independent evidence; attempts after the tutor spoke are assisted.
+    independent = connection.execute('''select a.independent from math_mate.assessments a
+        join math_mate.response_submissions s on s.id = a.submission_id
+        join math_mate.student_responses r on r.id = s.response_id
+        where r.user_id = %s order by s.response_revision''', (owner,)).fetchall()
+    assert independent == [(True,), (False,), (False,)]
+
+
+def test_better_marks_hold_the_level_when_the_tutor_speaks_first(client):
+    http, connection = client
+    headers = user(http)
+    owner = user_id(connection, headers)
+    save(http, headers, PART, WRONG)
+    first = assess(http, headers, 1).json()
+    speak_first(http, headers, first['id'])
+    revision = save(http, headers, PART, WRONG + '\nagain', 1).json()['revision']
+    second = assess(http, headers, revision).json()
+    connection.execute('update math_mate.assessments set marks_awarded = 1 where id = %s', (second['id'],))
+    assert speak_first(http, headers, second['id']).json()['status'] == 'completed'
+    assert connection.execute('''select reason, assistance from math_mate.tutor_turns
+        where client_message_id = %s''', (second['id'],)).fetchone() == ('check_improved', 2)
+    assert connection.execute('''select level from math_mate.tutor_sessions
+        where user_id = %s and state = 'active' ''', (owner,)).fetchone()[0] == 2
+
+
+def test_speaking_first_is_refused_for_anything_but_the_latest_attempt_that_lost_marks(client, monkeypatch):
+    http, connection = client
+    headers = user(http)
+    owner = user_id(connection, headers)
+
+    def turns():
+        return connection.execute('select count(*) from math_mate.tutor_turns where user_id = %s', (owner,)).fetchone()[0]
+
+    save(http, headers, PART, WRONG)
+    assert speak_first(http, headers, uuid.uuid4()).status_code == 409                # nothing checked
+    assert connection.execute('select count(*) from math_mate.tutor_sessions where user_id = %s', (owner,)).fetchone()[0] == 0
+    first = assess(http, headers, 1).json()
+    assert speak_first(http, user(http), first['id']).status_code == 409              # another student's attempt
+
+    monkeypatch.setenv('MATH_MATE_AUTO_GUIDANCE', 'off')
+    assert assessments(http, headers)[0]['guidance_due'] is False
+    assert speak_first(http, headers, first['id']).status_code == 409
+    assert turn(http, headers, 'A hint please.', 'hint').json()['status'] == 'completed'   # asking still works
+    monkeypatch.delenv('MATH_MATE_AUTO_GUIDANCE')
+
+    revision = save(http, headers, PART, WRONG + '\nagain', 1).json()['revision']
+    second = assess(http, headers, revision).json()
+    assert speak_first(http, headers, first['id']).status_code == 409                 # an older attempt
+    revision = save(http, headers, PART, RIGHT, revision).json()['revision']
+    solved = assess(http, headers, revision).json()
+    assert [item['guidance_due'] for item in assessments(http, headers) if item['id'] == solved['id']] == [False]
+    assert speak_first(http, headers, solved['id']).status_code == 409                # full marks
+    assert speak_first(http, headers, second['id']).status_code == 409
+    assert turns() == 1                                                               # only the hint
+
+
+def test_the_bandit_learns_from_the_tutors_opening_message(client, monkeypatch):
+    http, connection = client
+    monkeypatch.setenv('MATH_MATE_BANDIT', 'on')
+    headers = user(http)
+    save(http, headers, PART, WRONG)
+    first = assess(http, headers, 1).json()
+    opened = speak_first(http, headers, first['id']).json()
+    logged = decision_row(connection, opened['id'])
+    assert (logged['level'], logged['chosen'], logged['closed']) == (2, opened['teaching_move'], False)
+    revision = save(http, headers, PART, RIGHT, 1).json()['revision']
+    assess(http, headers, revision)
+    settled = decision_row(connection, opened['id'])
+    assert (settled['score'], settled['score_source'], settled['closed']) == (1, 'marker', True)

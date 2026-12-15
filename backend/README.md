@@ -38,6 +38,8 @@ Each layer imports only the layers below it: routes → services → tutoring �
 
 `MATH_MATE_AI_PROVIDER` defaults to `off`. Set it to `fake` for free local development: marking, streamed tutor replies and learner memory all work with deterministic responses. Set `deepseek` only when paid calls are intended, and keep the daily caps in `.env` small. Read the paid-AI budget rules in `AGENTS.md` before any live request.
 
+`MATH_MATE_AUTO_GUIDANCE` (default `on`) lets the tutor speak first after a checked attempt that lost marks, at the help level the policy picks for that student. It makes at most one extra tutor reply per attempt and never gives a worked step or the solution unasked. Apply migration `20261216000000_tutor_auto_guidance.sql` first; set it to `off` to go back to help only on request.
+
 `MATH_MATE_BANDIT` (default `off`) switches on the tutoring bandit, which chooses between two equal-help teaching approaches and learns from the student's next attempt. It makes no AI calls. Turns with the fake provider, and team accounts listed in `MATH_MATE_BANDIT_TEST_USERS`, are logged as test data and never learned from. See `docs/tutoring-policy-plan.md`, Phase 2.
 
 ```powershell

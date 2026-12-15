@@ -59,6 +59,19 @@ def test_a_question_is_answered_within_the_help_its_level_allows(context, move, 
     assert composer.QUESTION_NOTE not in messages(context, move, level)[1]['content']
 
 
+def test_speaking_first_tells_the_writer_the_student_has_not_asked(context):
+    def opening(move, level, reason):
+        return composer.build_messages(context, Decision(move, level, reason), MISTAKE, '', '', [], 'I checked my work.')[1]['content']
+    for move, level, reason in (('ask_question', 1, 'check_first_help'), ('formula_reminder', 2, 'check_no_progress'),
+                                ('explain_concept', 3, 'check_stuck'), ('small_hint', 2, 'check_improved')):
+        content = opening(move, level, reason)
+        assert composer.CHECK_NOTE in content and composer.MOVE_INSTRUCTIONS[move] in content
+        assert 'marking_points' not in content and 'p=62' not in content.replace(' ', '')
+        assert ('Show the next step' in content) == (reason == 'check_stuck')
+        assert ('earned more marks' in content) == (reason == 'check_improved')
+    assert composer.CHECK_NOTE not in messages(context, 'small_hint', 2)[1]['content']
+
+
 def test_text_is_released_by_sentence_and_stopped_before_a_leak():
     tokens = ('p=62', '62')
     assert list(composer.safe_release(['Look at ', 'line 2. Then ', 'try again'], tokens, True)) == ['Look at line 2.', ' Then try again']
