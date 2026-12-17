@@ -217,7 +217,7 @@ export default function HomePage() {
         </aside>
       </div>}
 
-      {ready && <section className="db-section" aria-labelledby="syllabus-heading">
+      {ready && <section className="db-section hm-syllabus" aria-labelledby="syllabus-heading">
         <div className="db-section-head">
           <div>
             <h2 id="syllabus-heading" className="db-section-title">Your syllabus</h2>

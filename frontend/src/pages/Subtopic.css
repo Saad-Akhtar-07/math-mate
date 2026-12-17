@@ -78,6 +78,23 @@
 
 .sl-page .previous-next { max-width: none; margin-top: 8px; }
 
+/* Refined browsing hierarchy, scoped to the subtopic page. */
+.sl-inner { gap: 20px; }
+.sl-breadcrumb { gap: 8px; }
+.sl-head { align-items: center; }
+.sl-title-row h1 { font-family: var(--font-display); }
+.sl-start { min-height: 46px; box-shadow: var(--shadow-sm); }
+.sl-outcomes { border-radius: var(--radius-md); }
+.sl-filters { padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); align-items: center; }
+.sl-status-filter { max-width: 100%; }
+.sl-status-filter button[aria-pressed="true"] { color: var(--brand-on-soft); box-shadow: var(--shadow-sm); }
+.sl-list { border-radius: var(--radius-lg); }
+.sl-row { transition: background-color 120ms; }
+.sl-row-main strong { line-height: 1.35; }
+.sl-row-status { flex-basis: 150px; }
+.sl-list-foot { background: var(--surface); }
+.sl-row:focus-visible, .sl-breadcrumb a:focus-visible, .sl-start:focus-visible, .sl-button:focus-visible, .sl-link-button:focus-visible, .sl-status-filter button:focus-visible, .sl-selects select:focus-visible, .sl-outcomes summary:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+
 @media (max-width: 720px) {
   .sl-inner { padding: 20px 16px 56px; gap: 20px; }
   .sl-start { width: 100%; justify-content: center; }
@@ -90,4 +107,18 @@
   .sl-selects, .sl-selects label { width: 100%; }
   .sl-selects label { flex: 1 1 140px; width: auto; }
   .sl-selects select { min-width: 0; width: 100%; }
+}
+
+@media (max-width: 520px) {
+  .sl-filters { padding: 10px; gap: 12px; }
+  .sl-status-filter { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sl-status-filter button { justify-content: space-between; padding-inline: 10px; }
+  .sl-status-filter button:first-child { grid-column: 1 / -1; }
+  .sl-list-foot { padding: 12px; }
+  .sl-list-foot span { flex-basis: 100%; }
+  .sl-list-foot .sl-button { flex: 1 1 auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sl-row { transition: none; }
 }

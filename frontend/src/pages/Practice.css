@@ -1,31 +1,64 @@
-/* Practice: topic picker and subtopics with progress. */
-.pr-topic-card { border: 1px solid var(--line); border-radius: var(--radius-xl); background: var(--surface); overflow: hidden; }
-.pr-topic-card-head { padding: 22px 26px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; border-bottom: 1px solid var(--line); }
-.pr-topic-card-head h2 { margin: 0 0 4px; font-size: 23px; font-weight: 700; letter-spacing: -.01em; }
+/* Topic browsing: scoped styles preserve shared Dashboard primitives. */
+.pr-topics-wrap { display: flex; flex-direction: column; gap: 10px; }
+.pr-topics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.pr-topic { min-width: 0; min-height: 54px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius-md); display: flex; align-items: center; gap: 10px; background: var(--surface); color: var(--ink); font-size: 15px; font-weight: 700; transition: border-color 140ms, background-color 140ms; }
+.pr-topic > span:first-child { width: 28px; height: 28px; flex: none; border-radius: 9px; display: grid; place-items: center; background: var(--surface-2); color: var(--ink-2); font-size: 13px; }
+.pr-topic:hover { border-color: var(--line-strong); }
+.pr-topic.is-current { border-color: var(--brand); background: var(--brand-soft); color: var(--brand-on-soft); }
+.pr-topic.is-current > span:first-child { background: var(--brand); color: var(--on-brand); }
+.pr-topic.is-soon { border-style: dashed; background: transparent; color: var(--ink-3); font-weight: 500; }
+.pr-topic.is-soon > span:first-child { background: var(--surface-2); color: var(--ink-3); }
+
+.pr-topic-card { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); overflow: hidden; }
+.pr-topic-card-head { padding: 22px 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; border-bottom: 1px solid var(--line); }
+.pr-topic-card-head h2 { margin: 0 0 4px; font-family: var(--font-display); font-size: 24px; font-weight: 700; letter-spacing: -.01em; }
 .pr-legend { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-3); font-size: 13px; }
 .pr-legend i { width: 10px; height: 10px; border-radius: 3px; background: var(--brand); }
 
-.pr-subtopics { margin: 0; padding: 0; list-style: none; }
+.pr-subtopics { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; padding: 12px; }
+.pr-subtopics li { border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; background: var(--surface); transition: border-color 140ms, background-color 140ms; }
 .pr-subtopics li + li { border-top: 1px solid var(--line); }
-.pr-subtopics li.is-focus { background: var(--part-soft); }
-.pr-subtopic { min-height: 68px; padding: 14px 26px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; color: var(--ink); }
-.pr-subtopic:hover { background: color-mix(in srgb, var(--surface-2) 70%, transparent); }
-.pr-code { flex: 0 0 44px; color: var(--ink-3); font-size: 15px; font-weight: 700; }
-.pr-subtopic-main { flex: 1 1 240px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.pr-subtopic-main > span:last-child { color: var(--ink-3); font-size: 14px; }
-.pr-subtopic-title { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.pr-subtopic-title strong { font-size: 17px; }
-.pr-subtopic-progress { flex: 0 1 280px; display: flex; align-items: center; gap: 12px; }
+.pr-subtopics li:hover { border-color: var(--line-strong); }
+.pr-subtopics li.is-focus { border-color: color-mix(in srgb, var(--part) 38%, var(--line)); background: var(--part-soft); }
+.pr-subtopics li.is-empty { background: var(--surface-2); }
+.pr-subtopics li.is-empty .pr-subtopic-main > span:last-child { color: var(--ink-3); }
+.pr-subtopic { min-height: 68px; padding: 14px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; color: var(--ink); }
+.pr-subtopic:hover { background: color-mix(in srgb, var(--surface-2) 60%, transparent); }
+.pr-code { flex: 0 0 44px; color: var(--brand-on-soft); font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pr-subtopic-main { flex: 1 1 240px; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.pr-subtopic-main > span:last-child { color: var(--ink-3); font-size: 13px; }
+.pr-subtopic-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pr-subtopic-title strong { font-size: 16px; line-height: 1.35; }
+.pr-subtopic-progress { flex: 0 1 280px; display: flex; align-items: center; gap: 10px; }
 .pr-subtopics li.is-focus .db-bar { background: var(--surface); }
-.pr-subtopic-score { min-width: 110px; color: var(--ink-2); font-size: 14px; }
+.pr-subtopic-score { min-width: 110px; color: var(--ink-2); font-size: 13px; }
 .pr-chevron { flex: none; color: var(--ink-3); transition: transform 140ms var(--ease-out); }
-.pr-subtopic:hover .pr-chevron { color: var(--ink); transform: translateX(3px); }
+.pr-subtopic:hover .pr-chevron { color: var(--ink); transform: translateX(2px); }
 .pr-sk-count { width: 96px; }
 
+@media (max-width: 980px) {
+  .pr-topics { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .pr-topic { padding-inline: 10px; font-size: 14px; }
+}
 @media (max-width: 720px) {
+  .pr-topics { display: flex; flex-wrap: nowrap; margin: 0 -16px; padding: 0 16px 4px; overflow-x: auto; scrollbar-width: none; }
+  .pr-topic { flex: 0 0 auto; min-height: 46px; }
   .pr-topic-card-head { padding: 18px 16px; }
-  .pr-subtopic { padding: 14px 16px; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 8px 12px; }
+  .pr-subtopics { padding: 8px; gap: 6px; }
+  .pr-subtopic { padding: 14px 12px; display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 8px 10px; }
   .pr-code { grid-row: 1 / span 2; align-self: start; padding-top: 2px; }
-  .pr-subtopic-progress { grid-column: 2; }
+  .pr-subtopic-progress { grid-column: 2; width: 100%; max-width: 420px; }
   .pr-chevron { display: none; }
+  .pr-subtopic-score { min-width: 100px; }
+}
+@media (max-width: 420px) {
+  .pr-topics { gap: 6px; }
+  .pr-topic { min-height: 44px; padding-inline: 9px; font-size: 13px; }
+  .pr-topic > span:first-child { width: 24px; height: 24px; }
+  .pr-subtopic-progress { align-items: flex-start; flex-direction: column; gap: 6px; }
+  .pr-subtopic-progress .db-bar { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pr-topic, .pr-subtopics li { transition: none; }
+  .pr-subtopic:hover .pr-chevron { transform: none; }
 }
