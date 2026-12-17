@@ -1,5 +1,5 @@
 import { BookOpenCheck, CircleDashed } from 'lucide-react'
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import * as contentApi from '../api/content.js'
 import {
@@ -371,8 +371,9 @@ export default function QuestionPracticePage() {
 
   // The tutor speaks first after a checked attempt that lost marks. Only a check that finishes on this
   // page counts, so opening old work never calls the AI. With the tutor hidden it waits until it is shown:
-  // help nobody saw must not make the next attempt count as assisted.
-  useEffect(() => {
+  // help nobody saw must not make the next attempt count as assisted. A layout effect, so the message is
+  // already on its way when the mark is painted and the marker's feedback does not flash up first.
+  useLayoutEffect(() => {
     for (const review of reviews) {
       const partId = review.question_part_id
       if (isPending(review.status)) {

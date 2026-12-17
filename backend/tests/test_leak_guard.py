@@ -29,3 +29,16 @@ def test_tokens_the_student_wrote_may_be_confirmed():
     tokens = answer_tokens('$p=62$.')
     assert without_student_text(tokens, 'I think p = 62?') == ()
     assert without_student_text(tokens, 'p = 302') == tokens
+
+
+def test_optional_words_in_square_brackets_do_not_hide_the_answer():
+    tokens = answer_tokens('39 [hours] 35 [minutes]')
+    assert leaks('2375 / 60 = 39 remainder 35, so the answer is 39 hours 35 minutes.', tokens)
+    assert not leaks('Your total of 2375 minutes is correct, but the question asks for hours and minutes.', tokens)
+    assert leaks('So y = 3x + 2.', answer_tokens('[y =] 3x + 2'))
+    assert leaks('That costs 5.5 dollars.', answer_tokens('[$]5.5[0]'))
+
+
+def test_the_marker_is_told_not_to_give_the_answer_in_its_feedback():
+    from backend.app.ai.prompts import prompt
+    assert 'Never state the final answer or the result of the next step.' in prompt('marker').text

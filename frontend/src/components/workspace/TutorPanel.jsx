@@ -41,6 +41,22 @@ function attemptTone(review) {
   return review.marks_awarded > 0 ? ' is-part' : ' is-bad'
 }
 
+function attemptLabel(review) {
+  const name = `Attempt ${review.attempt_number}`
+  if (isPending(review.status)) return `${name} · checking`
+  if (review.status === 'failed') return `${name} · not checked`
+  return review.outcome === 'marked' ? `${name} checked · ${review.marks_awarded} of ${review.marks_maximum}` : `${name} checked`
+}
+
+// One voice per attempt. A correct answer needs no comment, and a wrong one is answered by the tutor's
+// opening message (its turn carries the attempt's id). The marker's own feedback is shown only when
+// there is no such message: work that was not marked, or an opening message that failed or never ran.
+function showsFeedback(review, turns) {
+  if (review.status !== 'completed' || review.outcome !== 'marked') return true
+  if (review.marks_awarded === review.marks_maximum) return false
+  return !turns.some((turn) => turn.client_message_id === review.id)
+}
+
 function EmptyState({ availability, partLabel, topicTitle }) {
   const ready = availability === 'ready'
   return <div className="ws-tutor-empty">
@@ -151,7 +167,8 @@ export default function TutorPanel({
     for (const item of timeline) {
       const key = `${item.kind}:${item.value.client_message_id || item.value.id}`
       if (isPending(item.value.status)) awaitingVoice.current.add(key)
-      else if (awaitingVoice.current.delete(key) && item.value.status === 'completed' && !item.value.guidance_due && speech.autoRead && voiceInput.state === 'idle') {
+      else if (awaitingVoice.current.delete(key) && item.value.status === 'completed' && !item.value.guidance_due
+        && (item.kind === 'chat' || showsFeedback(item.value, partTurns)) && speech.autoRead && voiceInput.state === 'idle') {
         speech.play(item.kind, item.value.id, speechText(item))
       }
     }
@@ -215,9 +232,9 @@ export default function TutorPanel({
       {timeline.length === 0 && !isBusy ? <EmptyState availability={availability} partLabel={partLabel} topicTitle={topicTitle} />
         : <>
           {timeline.map((item) => item.kind === 'review' ? <div className="ws-review-item" key={`review-${item.value.id}`}>
-            <p className={`ws-divider${attemptTone(item.value)}`}><span>Attempt {item.value.attempt_number} checked{item.value.status === 'completed' && item.value.outcome === 'marked' ? ` · ${item.value.marks_awarded} of ${item.value.marks_maximum}` : ''}</span></p>
+            <p className={`ws-divider${attemptTone(item.value)}`}><span>{attemptLabel(item.value)}</span></p>
             {isPending(item.value.status) ? <ThinkingBubble text="Reading your working…" />
-              : <div className={`ws-msg is-tutor${item.value.status === 'failed' ? ' is-error' : ''}`}>
+              : showsFeedback(item.value, partTurns) && <div className={`ws-msg is-tutor${item.value.status === 'failed' ? ' is-error' : ''}`}>
                 <TutorLabel>{item.value.status === 'failed' ? 'Not checked' : 'Feedback'}</TutorLabel>
                 <div className="ws-bubble"><TutorText text={item.value.feedback || item.value.error_message || 'This check did not complete.'} /></div>
                 {item.value.status === 'completed' && <ReadAloud speech={speech} type="review" id={item.value.id} text={speechText(item)} disabled={voiceInput.state !== 'idle'} />}

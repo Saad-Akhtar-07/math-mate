@@ -104,7 +104,11 @@ test('queued marking returns quickly and polls only that assessment until its co
 
   await waitFor(() => expect(requestTutorReview).toHaveBeenCalledWith('q1-a', 1))
   expect(screen.getByRole('button', { name: /Checking/ }).disabled).toBe(true)
+  // Nothing has been marked yet, so the tutor must not call the attempt checked.
+  expect(await screen.findByText('Attempt 1 · checking')).toBeTruthy()
+  expect(screen.queryByText(/Attempt 1 checked/)).toBeNull()
   expect(await screen.findByText('2 of 2 marks', {}, { timeout: 2000 })).toBeTruthy()
+  expect(screen.getByText('Attempt 1 checked · 2 of 2')).toBeTruthy()
   expect(getTutorReview).toHaveBeenCalledTimes(2)
   expect(getTutorReview).toHaveBeenCalledWith('r1')
   expect(getTutorReviews).toHaveBeenCalledTimes(1)
@@ -444,6 +448,9 @@ test('after a check loses marks the tutor speaks first, once, without a student 
   const [partId, , clientMessageId, options] = sendTutorChatMessage.mock.calls[0]
   expect([partId, clientMessageId, options.intent]).toEqual(['q1-a', 'r1', 'auto'])
   expect(within(tutor).queryByText('I checked my work.')).toBeNull()
+  // One message only: the marker's feedback does not appear beside the tutor's.
+  expect(within(tutor).queryByText('Look again at your second line.')).toBeNull()
+  expect(within(tutor).getByText('Attempt 1 checked · 1 of 2')).toBeTruthy()
   expect(within(tutor).getByText('Level 1 of 5 · Think it through')).toBeTruthy()
   // The mark comes first and the tutor's message sits below it.
   const thread = tutor.querySelector('.ws-thread').textContent
@@ -459,6 +466,33 @@ test('full marks, or guidance switched off on the server, send nothing', async (
   await checkWork()
   expect(await screen.findByText('1 of 2 marks', {}, { timeout: 3000 })).toBeTruthy()
   expect(sendTutorChatMessage).not.toHaveBeenCalled()
+})
+
+test('a correct answer shows its mark without any tutor comment', async () => {
+  requestTutorReview.mockResolvedValue(pendingReview())
+  getTutorReview.mockResolvedValue(marked({ marks_awarded: 2, feedback: 'Correct work.' }))
+  workspace(oneQuestion())
+  await checkWork('x = 5')
+  const tutor = screen.getByRole('complementary', { name: 'Tutor' })
+  expect(await within(tutor).findByText('Attempt 1 checked · 2 of 2', {}, { timeout: 3000 })).toBeTruthy()
+  expect(within(tutor).queryByText('Correct work.')).toBeNull()
+  expect(sendTutorChatMessage).not.toHaveBeenCalled()
+})
+
+test('work that could not be marked still explains why', async () => {
+  getTutorReviews.mockResolvedValue([marked({ outcome: 'unreadable', marks_awarded: null, feedback: 'Please retake the photo.' })])
+  workspace(oneQuestion())
+  const tutor = await screen.findByRole('complementary', { name: 'Tutor' })
+  expect(await within(tutor).findByText('Please retake the photo.')).toBeTruthy()
+})
+
+test('reopening an attempt the tutor already answered shows only the tutor', async () => {
+  getTutorReviews.mockResolvedValue([marked({ guidance_due: true })])
+  getTutorChatTurns.mockResolvedValue([await spokenFirst()('q1-a', 'I checked my work.', 'r1', { intent: 'auto' })])
+  workspace(oneQuestion())
+  const tutor = await screen.findByRole('complementary', { name: 'Tutor' })
+  expect(await within(tutor).findByText('What undoes adding 2?')).toBeTruthy()
+  expect(within(tutor).queryByText('Look again at your second line.')).toBeNull()
 })
 
 test('opening a question with old lost marks never calls the tutor', async () => {

@@ -8,6 +8,8 @@ standalone token. A false positive only swaps the reply for a safe template.
 import re
 
 _QUALIFIERS = re.compile(r'\b(final answer|oe|cao|isw|nfww|www|or better|seen|only|accept|allow|ft)\b', re.I)
+# Mark schemes put optional wording in square brackets: 39 [hours] 35 [minutes].
+_OPTIONAL = re.compile(r'\[([^\[\]]*)\]')
 _PIECES = re.compile(r'\s+or\s+|;|,(?![^()]*\))|\band\b')
 
 
@@ -34,7 +36,11 @@ def answer_tokens(answer, prompt_text=''):
         piece = normalise(_QUALIFIERS.sub('', piece)).strip(' .')
         if not re.search(r'\d|\^|\\|[a-z]\(', piece):
             continue
-        for candidate in [piece] + ([piece.split('=')[-1]] if '=' in piece else []):
+        # A reply may include the optional words or leave them out.
+        forms = [piece]
+        if _OPTIONAL.search(piece):
+            forms += [normalise(_OPTIONAL.sub(r'\1', piece)), normalise(_OPTIONAL.sub('', piece))]
+        for candidate in [option for form in forms for option in (form, form.split('=')[-1])]:
             candidate = candidate.strip(' .')
             if len(candidate) >= 2 and candidate not in tokens and not contains(prompt, candidate):
                 tokens.append(candidate)
