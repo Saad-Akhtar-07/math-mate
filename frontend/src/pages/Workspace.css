@@ -376,3 +376,44 @@ html.is-resizing-tutor, html.is-resizing-tutor * { cursor: col-resize !important
   .ws-thread { padding: 16px; }
   .ws-composer { padding: 10px 12px 14px; }
 }
+
+/* Focused workspace refinements: keep the question primary and the tutor calm. */
+.ws-header { min-height: 56px; padding-block: 6px; }
+.ws-question-inner { max-width: 840px; gap: 20px; }
+.ws-paper { gap: 20px; }
+.ws-meta-chip { border-radius: var(--radius-sm); }
+.ws-meta-marks { padding: 5px 10px; border-radius: var(--radius-sm); background: var(--brand-soft); color: var(--brand-on-soft); font-weight: 700; }
+.ws-title { font-size: clamp(25px, 2.4vw, 32px); }
+.ws-part { border-radius: var(--radius-md); }
+.ws-part-summary { border-radius: var(--radius-md); }
+.ws-part.is-active { border-width: 1px; box-shadow: 0 0 0 3px var(--brand-soft); }
+.ws-editor textarea { min-height: 168px; }
+.ws-editor.is-compact textarea { min-height: 100px; }
+.ws-result { border-radius: var(--radius-md); }
+.ws-tutor { border-left-color: var(--line); }
+.ws-tutor-head { padding-block: 10px; }
+.ws-thread { gap: 18px; }
+.ws-bubble { max-width: 72ch; border-radius: var(--radius-md); }
+.ws-msg.is-student .ws-bubble { border-radius: var(--radius-md); }
+.ws-composer { background: var(--surface); }
+.ws-view-tabs button:focus-visible, .ws-header a:focus-visible, .ws-header button:focus-visible,
+.ws-part-summary:focus-visible, .ws-primary-button:focus-visible, .ws-small-button:focus-visible,
+.ws-link-button:focus-visible, .ws-maths-keys button:focus-visible, .ws-photo-button:focus-visible,
+.ws-send:focus-visible, .ws-chips button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+@media (min-width: 1024px) {
+  .ws-question-inner { padding-inline: clamp(28px, 3vw, 48px); }
+}
+@media (max-width: 1023px) {
+  .ws-view-tabs { margin-inline: 16px; }
+  .ws-view-tabs button { min-height: 44px; }
+  .ws-body[data-view="tutor"] .ws-composer { padding-bottom: max(14px, env(safe-area-inset-bottom)); }
+}
+@media (max-width: 640px) {
+  .ws-header { min-height: 52px; }
+  .ws-question-inner { gap: 18px; }
+  .ws-part.is-active { box-shadow: 0 0 0 2px var(--brand-soft); }
+  .ws-editor textarea { min-height: 144px; font-size: 16px; }
+  .ws-meta-marks { margin-left: 0; }
+  .ws-bubble { max-width: 100%; }
+}

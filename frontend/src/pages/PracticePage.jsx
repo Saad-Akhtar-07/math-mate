@@ -60,8 +60,8 @@ export default function PracticePage() {
           </div>
           {summary.checked > 0 && <span className="pr-legend"><i aria-hidden="true" />Score on checked answers</span>}
         </div>
-        <ul className="pr-subtopics">
-          {stats.map(({ subtopic, questions: own, tried, average, checked }) => <li key={subtopic.code} className={focus?.subtopic.code === subtopic.code ? 'is-focus' : undefined}>
+          <ul className="pr-subtopics">
+          {stats.map(({ subtopic, questions: own, tried, average, checked }) => <li key={subtopic.code} className={`${focus?.subtopic.code === subtopic.code ? 'is-focus ' : ''}${own.length ? '' : 'is-empty'}`}>
             <Link className="pr-subtopic" to={`/topic/${topic.number}/${subtopic.code}`}>
               <span className="pr-code">{subtopic.code}</span>
               <span className="pr-subtopic-main">
