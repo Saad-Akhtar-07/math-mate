@@ -49,15 +49,19 @@ def _reset(connection):
     _last_returned[connection] = time.monotonic()
 
 
-def start_pool(max_size=None, min_size=1):
+def start_pool(max_size=None, min_size=1, timeout=30):
+    """Open this process's pool once. A failed start leaves no pool, so it can be tried again."""
     global _pool
     if _pool:
         return
     size = int(max_size if max_size is not None else os.getenv('MATH_MATE_DB_POOL_SIZE', '5'))
-    _pool = ConnectionPool(kwargs=connection_settings(), min_size=min(int(min_size), size),
-                           max_size=size,
-                           max_waiting=30, timeout=10, open=False, check=_check, reset=_reset)
-    _pool.open(wait=True)
+    pool = ConnectionPool(kwargs=connection_settings(), min_size=min(int(min_size), size),
+                          max_size=size,
+                          max_waiting=30, timeout=10, open=False, check=_check, reset=_reset)
+    # A pool that times out here closes itself and can never be reopened. Keep
+    # it only once it works, or every later query would fail with PoolClosed.
+    pool.open(wait=True, timeout=timeout)
+    _pool = pool
 
 
 def stop_pool():

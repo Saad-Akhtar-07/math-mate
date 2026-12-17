@@ -5,9 +5,17 @@ from uuid import uuid4
 import pytest
 from billiard.exceptions import SoftTimeLimitExceeded
 from kombu.exceptions import OperationalError
+from psycopg_pool import PoolTimeout
 
+from backend.app import celery_app
+from backend.app.db import connection as db
 from backend.app.services import task_queue
 from backend.app.tasks import assessments as assessment_tasks
+
+
+@pytest.fixture(autouse=True)
+def no_real_worker_pool(monkeypatch):
+    monkeypatch.setattr(assessment_tasks, 'ensure_worker_database_pool', lambda: None)
 
 
 def test_execution_mode_is_safe_by_default_and_accepts_celery(monkeypatch):
@@ -142,3 +150,58 @@ def test_saving_a_paid_mark_gives_up_after_bounded_attempts(monkeypatch):
     with pytest.raises(psycopg.OperationalError):
         assessments._store_durably({'id': uuid4()}, None, None)
     assert len(calls) == assessments.STORE_ATTEMPTS
+
+
+class StubPool:
+    """Stands in for psycopg's pool, which closes for good when opening times out."""
+    full = True
+
+    def __init__(self, **_kwargs):
+        pass
+
+    def open(self, wait, timeout):
+        if StubPool.full:
+            raise PoolTimeout('pool initialization incomplete')
+
+
+@pytest.fixture
+def stub_pool(monkeypatch):
+    monkeypatch.setattr(db, 'ConnectionPool', StubPool)
+    monkeypatch.setattr(db, 'connection_settings', dict)
+    monkeypatch.setattr(db, '_pool', None)
+    monkeypatch.setattr(StubPool, 'full', True)
+
+
+def test_a_pool_that_could_not_open_is_discarded_and_can_be_opened_later(stub_pool, monkeypatch):
+    with pytest.raises(PoolTimeout):
+        db.start_pool(max_size=1)
+    assert db._pool is None
+    monkeypatch.setattr(StubPool, 'full', False)
+    db.start_pool(max_size=1)
+    assert isinstance(db._pool, StubPool)
+
+
+def test_a_worker_that_started_without_a_connection_recovers_on_a_later_job(stub_pool, monkeypatch):
+    celery_app.open_worker_database_pool()  # logs the failure; the child keeps running
+    assert db._pool is None
+    monkeypatch.setattr(assessment_tasks, 'ensure_worker_database_pool', celery_app.ensure_worker_database_pool)
+    ran, retried = [], []
+    monkeypatch.setattr(assessment_tasks.assessments, 'run_assessment', ran.append)
+    class RetrySignal(Exception):
+        pass
+    monkeypatch.setattr(assessment_tasks.mark_assessment, 'retry',
+                        lambda **kwargs: (retried.append(kwargs), RetrySignal())[1])
+    job = uuid4()
+    with pytest.raises(RetrySignal):
+        assessment_tasks.mark_assessment.run(str(job))
+    assert ran == [] and retried[0]['countdown'] == 5
+
+    monkeypatch.setattr(StubPool, 'full', False)
+    assessment_tasks.mark_assessment.run(str(job))
+    assert ran == [job]
+
+
+def test_infrastructure_retries_end_before_a_queued_job_is_given_up():
+    waits = assessment_tasks.INFRASTRUCTURE_RETRY_SECONDS
+    # Each try can also spend 10 s waiting for a connection.
+    assert 300 <= sum(waits) + 10 * (len(waits) + 1) < 600
